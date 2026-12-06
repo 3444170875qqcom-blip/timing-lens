@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TimingLens Side Panel</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <header class="top-bar">
+    <div class="brand"><span class="brand-sq"></span>TimingLens <span class="ver">v0.5</span></div>
+    <button id="btnAnalyzePage" class="btn-gold" type="button" title="Read timing report, VCD, or SDC from active browser tab">Analyze Page</button>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="sta" type="button">STA Report</button>
+    <button class="tab" data-tab="diff" type="button">Diff</button>
+    <button class="tab" data-tab="vcd" type="button">VCD Wave</button>
+    <button class="tab" data-tab="sdc" type="button">SDC Lint</button>
+  </nav>
+
+  <section id="dropZone" class="drop-zone">
+    <div class="drop-title">Drop <code>.rpt</code>, <code>.vcd</code>, or <code>.sdc/.xdc</code> here</div>
+    <div class="drop-sub">100% local in-browser engine · Zero cloud upload · Quartus / Vivado / OpenSTA</div>
+    <input id="fileInput" type="file" accept=".rpt,.txt,.log,.vcd,.sdc,.xdc" hidden />
+    <div class="drop-actions">
+      <button id="btnPickFile" class="btn-outline" type="button">Choose Local File</button>
+      <button id="btnLoadDemo" class="btn-outline" type="button">Load Built-in Demo</button>
+    </div>
+  </section>
+
+  <div id="statusBar" class="status-bar">Ready. Drop a file or click "Analyze Page" on a raw GitHub / CI log tab.</div>
+
+  <!-- STA TAB -->
+  <main id="panel-sta" class="panel active">
+    <div id="staSummary" class="metrics-grid"></div>
+    <div id="staWaterfall" class="svg-wrap"></div>
+    <div id="staDiags"></div>
+    <div id="staCorners"></div>
+    <div id="staPaths"></div>
+    <div class="paste-box">
+      <label for="staPaste">Or paste raw Quartus / Vivado / OpenSTA report text:</label>
+      <textarea id="staPaste" rows="4" placeholder="Paste report_timing / .sta.rpt snippet..."></textarea>
+      <button id="btnParsePaste" class="btn-gold" type="button">Parse Pasted Report</button>
+    </div>
+  </main>
+
+  <!-- DIFF TAB -->
+  <main id="panel-diff" class="panel">
+    <div class="diff-inputs">
+      <div class="diff-slot">
+        <div class="slot-lbl">Baseline Report</div>
+        <div id="diffBaseName" class="slot-name">Not loaded</div>
+        <button id="btnUseBase" class="btn-outline" type="button">Set Current STA as Base</button>
+      </div>
+      <div class="diff-slot">
+        <div class="slot-lbl">Head / New Report</div>
+        <div id="diffHeadName" class="slot-name">Not loaded</div>
+        <button id="btnUseHead" class="btn-outline" type="button">Set Current STA as Head</button>
+      </div>
+    </div>
+    <div id="diffOutput" class="empty-hint">Load two reports (or click "Load Built-in Demo" to compare dot4_comb vs dot4_pipe1).</div>
+  </main>
+
+  <!-- VCD TAB -->
+  <main id="panel-vcd" class="panel">
+    <div class="vcd-controls">
+      <label>Cursor: <input id="vcdCursor" type="range" min="0" max="100" value="35" /> <span id="vcdCursorLbl">35</span></label>
+      <label>Radix:
+        <select id="vcdRadix">
+          <option value="hex">Hex</option>
+          <option value="bin">Bin</option>
+          <option value="dec">Dec</option>
+        </select>
+      </label>
+    </div>
+    <div id="vcdSvg" class="svg-wrap"></div>
+    <div id="vcdTable"></div>
+  </main>
+
+  <!-- SDC TAB -->
+  <main id="panel-sdc" class="panel">
+    <textarea id="sdcInput" rows="6" placeholder="Paste SDC/XDC constraints here..."></textarea>
+    <div style="margin:8px 0;"><button id="btnLintSdc" class="btn-gold" type="button">Run SDC / XDC Linter</button></div>
+    <div id="sdcOutput"></div>
+  </main>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>

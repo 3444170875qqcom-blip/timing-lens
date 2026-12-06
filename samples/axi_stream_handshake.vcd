@@ -1,0 +1,81 @@
+$date
+  Thu Nov 21 11:05:00 2026
+$end
+$version
+  Icarus Verilog 12.0 (TimingLens AXI-Stream Handshake Sample)
+$end
+$timescale
+  1ns
+$end
+$scope module tb_axi_stream $end
+  $var wire 1 ! clk $end
+  $var wire 1 " rst_n $end
+  $scope module u_axis $end
+    $var wire 1 # tvalid $end
+    $var wire 1 $ tready $end
+    $var wire 16 % tdata [15:0] $end
+    $var wire 1 & tlast $end
+  $upscope $end
+$upscope $end
+$enddefinitions $end
+$dumpvars
+0!
+0"
+0#
+0$
+b0000000000000000 %
+0&
+$end
+#5
+1!
+#10
+0!
+1"
+#15
+1!
+#20
+0!
+1#
+1$
+b0000000010100101 %
+#25
+1!
+#30
+0!
+b0001001000110100 %
+#35
+1!
+#40
+0!
+0$
+b0010001101000101 %
+#45
+1!
+#50
+0!
+#55
+1!
+#60
+0!
+1$
+#65
+1!
+#70
+0!
+b1100101011111110 %
+1&
+#75
+1!
+#80
+0!
+0#
+0&
+b0000000000000000 %
+#85
+1!
+#90
+0!
+#95
+1!
+#100
+0!

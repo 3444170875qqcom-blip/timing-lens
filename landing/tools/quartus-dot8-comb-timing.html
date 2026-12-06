@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quartus dot8_comb 8-Lane MAC Violation (-3.710 ns / 72.94 MHz) — TimingLens v0.5</title>
+  <meta name="description" content="Quartus dot8_comb 8-Lane MAC Violation (-3.710 ns / 72.94 MHz): real Quartus TimeQuest EP4CE6F17C8 report analysis — Fmax 72.94 MHz, Setup WNS -3.71 ns, TNS -49.973 ns." />
+  <link rel="canonical" href="https://3444170875qqcom-blip.github.io/timing-lens/tools/quartus-dot8-comb-timing.html" />
+  <style>
+    :root {
+      --paper: #f7f4ee; --paper-2: #efeae0; --ink: #16191c; --ink-dim: #525962;
+      --line: #d7d0c3; --dark: #111315; --dark-2: #191d21;
+      --gold: #8c5e1a; --gold-bright: #d49a3a; --green: #4fb37c; --red: #e06c75;
+      --serif: Georgia, "Times New Roman", serif;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      --mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.62; }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 0 22px; }
+    header { border-bottom: 1px solid var(--line); padding: 15px 0; }
+    .nav { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .logo { font-family: var(--mono); font-weight: 700; font-size: 14.5px; color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
+    .logo-sq { width: 12px; height: 12px; border: 2px solid var(--gold); background: linear-gradient(135deg, var(--gold) 0 42%, transparent 42%); }
+    .nav a.back { font-family: var(--mono); font-size: 12.5px; color: var(--gold); text-decoration: none; }
+    .hero { padding: 36px 0 26px; border-bottom: 1px solid var(--line); }
+    .kicker { font-family: var(--mono); font-size: 11.5px; text-transform: uppercase; letter-spacing: 1px; color: var(--gold); margin-bottom: 10px; }
+    h1 { font-family: var(--serif); font-size: clamp(26px, 4vw, 38px); font-weight: 400; line-height: 1.18; margin: 0 0 12px; }
+    .lead { color: var(--ink-dim); margin: 0; max-width: 740px; }
+    section.sec { padding: 30px 0; border-bottom: 1px solid var(--line); }
+    h2 { font-family: var(--serif); font-size: 22px; font-weight: 400; margin: 0 0 12px; }
+    .console { background: var(--dark); color: #e6eaee; border: 1px solid #262b31; border-radius: 4px; padding: 16px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .kpi { background: var(--dark-2); border: 1px solid #2a3138; padding: 11px 13px; border-radius: 3px; }
+    .kpi-l { font-family: var(--mono); font-size: 10.5px; color: #8c96a1; text-transform: uppercase; }
+    .kpi-v { font-family: var(--mono); font-size: 18px; font-weight: 700; margin-top: 3px; }
+    .pos { color: var(--green); } .neg { color: var(--red); } .gold { color: var(--gold-bright); }
+    .svg-box { overflow-x: auto; border: 1px solid #262b31; border-radius: 3px; background: #0d0f12; padding: 6px; margin-bottom: 14px; }
+    .svg-box svg { max-width: 100%; height: auto; display: block; }
+    table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12.5px; background: #fff; border: 1px solid var(--line); margin-bottom: 14px; }
+    .console table { background: var(--dark-2); border-color: #2a3138; color: #dce3ea; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+    .console th, .console td { border-bottom-color: #222830; }
+    th { font-weight: 700; background: var(--paper-2); }
+    .console th { background: #14181c; color: #8c96a1; }
+    .num { text-align: right; white-space: nowrap; }
+    textarea, input[type="text"], input[type="number"], select {
+      background: #0d0f12; color: #e6eaee; border: 1px solid #303740; border-radius: 3px;
+      padding: 8px 10px; font-family: var(--mono); font-size: 12.5px;
+    }
+    textarea { width: 100%; resize: vertical; }
+    .btn { background: var(--gold-bright); color: #111315; border: none; font-family: var(--mono); font-weight: 700; font-size: 12.5px; padding: 8px 14px; border-radius: 3px; cursor: pointer; }
+    .btn-ghost { background: transparent; color: #e6eaee; border: 1px solid #303740; font-family: var(--mono); font-size: 12px; padding: 7px 12px; border-radius: 3px; cursor: pointer; }
+    .diag { background: var(--dark-2); border-left: 3px solid var(--gold-bright); padding: 10px 12px; margin-bottom: 8px; font-size: 13px; }
+    .diag.critical, .diag.error { border-left-color: var(--red); }
+    .diag.ok { border-left-color: var(--green); }
+    .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .field-box { background: var(--dark-2); border: 1px solid #2a3138; padding: 10px; border-radius: 3px; }
+    .field-box label { display: block; font-family: var(--mono); font-size: 11px; color: #8c96a1; margin-bottom: 5px; }
+    .field-box input { width: 100%; }
+    footer { padding: 24px 0 40px; font-size: 13px; color: var(--ink-dim); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    footer a { color: var(--gold); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="logo" href="../index.html"><span class="logo-sq"></span>TimingLens v0.5</a>
+      <a class="back" href="../index.html">&larr; All 12 Timing Tools</a>
+    </div>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="wrap">
+        <div class="kicker">Real Quartus TimeQuest Report · Cyclone IV E EP4CE6F17C8</div>
+        <h1>Quartus dot8_comb 8-Lane MAC Violation (-3.710 ns / 72.94 MHz)</h1>
+        <p class="lead">Real 8-lane combinational dot-product timing failure on Cyclone IV E with -49.973 ns TNS and 13.634 ns critical path.</p>
+      </div>
+    </section>
+    
+    <section class="sec"><div class="wrap">
+      <h2>Measured Sign-Off Summary (EP4CE6F17C8 (Cyclone IV E))</h2>
+      <div class="console">
+        <div class="kpi-grid">
+          <div class="kpi"><div class="kpi-l">Status</div><div class="kpi-v neg">VIOLATED</div></div>
+          <div class="kpi"><div class="kpi-l">Slow 85C Fmax</div><div class="kpi-v gold">72.94 MHz</div></div>
+          <div class="kpi"><div class="kpi-l">Setup WNS</div><div class="kpi-v neg">-3.710 ns</div></div>
+          <div class="kpi"><div class="kpi-l">Setup TNS</div><div class="kpi-v neg">-49.973 ns</div></div>
+          <div class="kpi"><div class="kpi-l">Hold WHS</div><div class="kpi-v pos">+2.123 ns</div></div>
+        </div>
+        <div class="svg-box"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 370" width="880" height="370" style="background:#111315;font-family:'JetBrains Mono',Consolas,monospace;">
+<rect x="0" y="0" width="880" height="48" fill="#191d21"/>
+<text x="16" y="21" fill="#d49a3a" font-size="12" font-weight="700">TOP SETUP PATHS · dot8_comb · EP4CE6F17C8 (Cyclone IV E)</text>
+<text x="16" y="38" fill="#9aa4af" font-size="10.5">Status: VIOLATED · WNS: -3.710 ns · Fmax: 72.94 MHz · Clock Period: 10.000 ns</text>
+<text x="14" y="82" fill="#dce3ea" font-size="10.5">aq4[0] -&gt; y[15]~reg0</text>
+<rect x="240" y="69" width="545" height="20" fill="#191d21" rx="2"/>
+<rect x="240" y="69" width="504.6" height="20" fill="#d9534f" rx="2"/>
+<text x="729.0" y="82" fill="#e6eaee" font-size="10">13.634 ns</text>
+<text x="868" y="82" text-anchor="end" fill="#ff7b72" font-size="10.5" font-weight="700">-3.710 ns</text>
+<text x="14" y="116" fill="#dce3ea" font-size="10.5">aq4[1] -&gt; y[15]~reg0</text>
+<rect x="240" y="103" width="545" height="20" fill="#191d21" rx="2"/>
+<rect x="240" y="103" width="504.6" height="20" fill="#d9534f" rx="2"/>
+<text x="729.0" y="116" fill="#e6eaee" font-size="10">13.634 ns</text>
+<text x="868" y="116" text-anchor="end" fill="#ff7b72" font-size="10.5" font-weight="700">-3.710 ns</text>
+<text x="14" y="150" fill="#dce3ea" font-size="10.5">aq4[2] -&gt; y[15]~reg0</text>
+<rect x="240" y="137" width="545" height="20" fill="#191d21" rx="2"/>
+<rect x="240" y="137" width="504.6" height="20" fill="#d9534f" rx="2"/>
+<text x="729.0" y="150" fill="#e6eaee" font-size="10">13.634 ns</text>
+<text x="868" y="150" text-anchor="end" fill="#ff7b72" font-size="10.5" font-weight="700">-3.710 ns</text>
+<text x="14" y="184" fill="#dce3ea" font-size="10.5">aq4[3] -&gt; y[15]~reg0</text>
+<rect x="240" y="171" width="545" height="20" fill="#191d21" rx="2"/>
+<rect x="240" y="171" width="504.6" height="20" fill="#d9534f" rx="2"/>
+<text x="729.0" y="184" fill="#e6eaee" font-size="10">13.634 ns</text>
+<text x="868" y="184" text-anchor="end" fill="#ff7b72" font-size="10.5" font-weight="700">-3.710 ns</text>
+<text x="14" y="218" fill="#dce3ea" font-size="10.5">aq4[4] -&gt; y[15]~reg0</text>
+<rect x="240" y="205" width="545" height="20" fill="#191d21" rx="2"/>
+<rect x="240" y="205" width="504.6" height="20" fill="#d9534f" rx="2"/>
+<text x="729.0" y="218" fill="#e6eaee" font-size="10">13.634 ns</text>
+<text x="868" y="218" text-anchor="end" fill="#ff7b72" font-size="10.5" font-weight="700">-3.710 ns</text>
+<text x="14" y="252" fill="#dce3ea" font-size="10.5">aq4[5] -&gt; y[15]~reg0</text>
+<rect x="240" y="239" width="545" height="20" fill="#191d21" rx="2"/>
+<rect x="240" y="239" width="504.6" height="20" fill="#d9534f" rx="2"/>
+<text x="729.0" y="252" fill="#e6eaee" font-size="10">13.634 ns</text>
+<text x="868" y="252" text-anchor="end" fill="#ff7b72" font-size="10.5" font-weight="700">-3.710 ns</text>
+<text x="14" y="286" fill="#dce3ea" font-size="10.5">aq4[6] -&gt; y[15]~reg0</text>
+<rect x="240" y="273" width="545" height="20" fill="#191d21" rx="2"/>
+<rect x="240" y="273" width="504.6" height="20" fill="#d9534f" rx="2"/>
+<text x="729.0" y="286" fill="#e6eaee" font-size="10">13.634 ns</text>
+<text x="868" y="286" text-anchor="end" fill="#ff7b72" font-size="10.5" font-weight="700">-3.710 ns</text>
+<text x="14" y="320" fill="#dce3ea" font-size="10.5">aq4[7] -&gt; y[15]~reg0</text>
+<rect x="240" y="307" width="545" height="20" fill="#191d21" rx="2"/>
+<rect x="240" y="307" width="504.6" height="20" fill="#d9534f" rx="2"/>
+<text x="729.0" y="320" fill="#e6eaee" font-size="10">13.634 ns</text>
+<text x="868" y="320" text-anchor="end" fill="#ff7b72" font-size="10.5" font-weight="700">-3.710 ns</text>
+<line x1="610.1" y1="58" x2="610.1" y2="344" stroke="#d49a3a" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="614.1" y="56" fill="#d49a3a" font-size="9.5">Period 10.0 ns</text>
+<text x="16" y="360" fill="#8c96a1" font-size="10">Corner: Slow 1200mV 85C Model · Generated locally by TimingLens v0.5.0</text>
+</svg></div>
+        <div class="diag critical"><strong>[Setup Violation]</strong> Setup WNS violated by 3.710 ns (Fmax 72.94 MHz vs 100 MHz target)<div style="color:#9aa4af;margin-top:3px;">Insert a pipeline register stage to split the critical combinational cone (e.g., register multiplier products or adder tree midpoint), or enable register retiming.</div></div>
+      </div>
+    </div></section>
+    
+    <section class="sec"><div class="wrap">
+      <h2>Multi-Corner Breakdown (Slow 85C / Slow 0C / Fast 0C)</h2>
+      <table><thead><tr><th>Corner</th><th class="num">Fmax</th><th class="num">WNS (ns)</th><th class="num">TNS (ns)</th><th class="num">WHS (ns)</th></tr></thead><tbody><tr>
+      <td>Slow 1200mV 85C Model</td>
+      <td class="num">72.94 MHz</td>
+      <td class="num neg">-3.710</td>
+      <td class="num">-49.973</td>
+      <td class="num">2.138</td>
+    </tr><tr>
+      <td>Slow 1200mV 0C Model</td>
+      <td class="num">77.32 MHz</td>
+      <td class="num neg">-2.933</td>
+      <td class="num">-37.774</td>
+      <td class="num">2.150</td>
+    </tr><tr>
+      <td>Fast 1200mV 0C Model</td>
+      <td class="num">—</td>
+      <td class="num pos">3.888</td>
+      <td class="num">0.000</td>
+      <td class="num">2.123</td>
+    </tr></tbody></table>
+      <h2>Top 10 Setup Paths (Slow 1200mV 85C Model)</h2>
+      <table><thead><tr><th class="num">Slack (ns)</th><th>From Node</th><th>To Node</th><th class="num">Data Delay (ns)</th><th class="num">Clock Skew (ns)</th></tr></thead><tbody><tr>
+      <td class="num neg">-3.710</td>
+      <td>aq4[0]</td>
+      <td>y[15]~reg0</td>
+      <td class="num">13.634</td>
+      <td class="num">0.056</td>
+    </tr><tr>
+      <td class="num neg">-3.710</td>
+      <td>aq4[1]</td>
+      <td>y[15]~reg0</td>
+      <td class="num">13.634</td>
+      <td class="num">0.056</td>
+    </tr><tr>
+      <td class="num neg">-3.710</td>
+      <td>aq4[2]</td>
+      <td>y[15]~reg0</td>
+      <td class="num">13.634</td>
+      <td class="num">0.056</td>
+    </tr><tr>
+      <td class="num neg">-3.710</td>
+      <td>aq4[3]</td>
+      <td>y[15]~reg0</td>
+      <td class="num">13.634</td>
+      <td class="num">0.056</td>
+    </tr><tr>
+      <td class="num neg">-3.710</td>
+      <td>aq4[4]</td>
+      <td>y[15]~reg0</td>
+      <td class="num">13.634</td>
+      <td class="num">0.056</td>
+    </tr><tr>
+      <td class="num neg">-3.710</td>
+      <td>aq4[5]</td>
+      <td>y[15]~reg0</td>
+      <td class="num">13.634</td>
+      <td class="num">0.056</td>
+    </tr><tr>
+      <td class="num neg">-3.710</td>
+      <td>aq4[6]</td>
+      <td>y[15]~reg0</td>
+      <td class="num">13.634</td>
+      <td class="num">0.056</td>
+    </tr><tr>
+      <td class="num neg">-3.710</td>
+      <td>aq4[7]</td>
+      <td>y[15]~reg0</td>
+      <td class="num">13.634</td>
+      <td class="num">0.056</td>
+    </tr><tr>
+      <td class="num neg">-3.531</td>
+      <td>aq4[0]</td>
+      <td>y[17]~reg0</td>
+      <td class="num">13.454</td>
+      <td class="num">0.055</td>
+    </tr><tr>
+      <td class="num neg">-3.531</td>
+      <td>aq4[1]</td>
+      <td>y[17]~reg0</td>
+      <td class="num">13.454</td>
+      <td class="num">0.055</td>
+    </tr></tbody></table>
+      <h2>Interactive Target Clock Margin Estimator</h2>
+      <div class="console">
+        <div class="field-grid">
+          <div class="field-box"><label>Target Clock Frequency (MHz)</label><input id="estFreq" type="number" value="100" min="10" max="500" step="5"/></div>
+          <div class="field-box"><label>Measured Fmax (MHz)</label><input id="estFmax" type="number" value="72.94" readonly/></div>
+          <div class="field-box"><label>Estimated Slack Margin</label><div id="estOut" class="kpi-v gold" style="padding-top:4px;"></div></div>
+        </div>
+      </div>
+    </div></section>
+  
+  </main>
+  <footer>
+    <div class="wrap" style="display:flex;justify-content:space-between;width:100%;flex-wrap:wrap;gap:12px;">
+      <div>TimingLens v0.5.0 · 100% Local Zero-Upload Hardware Timing Toolkit</div>
+      <div style="display:flex;gap:14px;">
+        <a href="../index.html">Home</a>
+        <a href="../privacy.html">Privacy</a>
+        <a href="https://github.com/3444170875qqcom-blip/timing-lens">GitHub</a>
+      </div>
+    </div>
+  </footer>
+  <script>
+    const fmax = 72.94;
+    const freqEl = document.getElementById("estFreq");
+    const outEl = document.getElementById("estOut");
+    function calc() {
+      const f = Math.max(1, Number(freqEl.value) || 100);
+      const tReq = 1000 / f;
+      const tMin = 1000 / fmax;
+      const slack = tReq - tMin;
+      outEl.textContent = (slack >= 0 ? "+" : "") + slack.toFixed(3) + " ns (" + (slack >= 0 ? "MET" : "VIOLATED") + ")";
+      outEl.className = "kpi-v " + (slack >= 0 ? "pos" : "neg");
+    }
+    freqEl.addEventListener("input", calc);
+    calc();
+  </script>
+</body>
+</html>

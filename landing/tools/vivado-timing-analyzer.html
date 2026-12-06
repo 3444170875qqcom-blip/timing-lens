@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vivado report_timing_summary &amp; Critical-Path Waterfall Analyzer — TimingLens v0.5</title>
+  <meta name="description" content="Vivado report_timing_summary &amp; Critical-Path Waterfall Analyzer — free browser-based zero-upload STA timing report parser, critical-path waterfall SVG, and closure diagnostics." />
+  <link rel="canonical" href="https://3444170875qqcom-blip.github.io/timing-lens/tools/vivado-timing-analyzer.html" />
+  <style>
+    :root {
+      --paper: #f7f4ee; --paper-2: #efeae0; --ink: #16191c; --ink-dim: #525962;
+      --line: #d7d0c3; --dark: #111315; --dark-2: #191d21;
+      --gold: #8c5e1a; --gold-bright: #d49a3a; --green: #4fb37c; --red: #e06c75;
+      --serif: Georgia, "Times New Roman", serif;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      --mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.62; }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 0 22px; }
+    header { border-bottom: 1px solid var(--line); padding: 15px 0; }
+    .nav { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .logo { font-family: var(--mono); font-weight: 700; font-size: 14.5px; color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
+    .logo-sq { width: 12px; height: 12px; border: 2px solid var(--gold); background: linear-gradient(135deg, var(--gold) 0 42%, transparent 42%); }
+    .nav a.back { font-family: var(--mono); font-size: 12.5px; color: var(--gold); text-decoration: none; }
+    .hero { padding: 36px 0 26px; border-bottom: 1px solid var(--line); }
+    .kicker { font-family: var(--mono); font-size: 11.5px; text-transform: uppercase; letter-spacing: 1px; color: var(--gold); margin-bottom: 10px; }
+    h1 { font-family: var(--serif); font-size: clamp(26px, 4vw, 38px); font-weight: 400; line-height: 1.18; margin: 0 0 12px; }
+    .lead { color: var(--ink-dim); margin: 0; max-width: 740px; }
+    section.sec { padding: 30px 0; border-bottom: 1px solid var(--line); }
+    h2 { font-family: var(--serif); font-size: 22px; font-weight: 400; margin: 0 0 12px; }
+    .console { background: var(--dark); color: #e6eaee; border: 1px solid #262b31; border-radius: 4px; padding: 16px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .kpi { background: var(--dark-2); border: 1px solid #2a3138; padding: 11px 13px; border-radius: 3px; }
+    .kpi-l { font-family: var(--mono); font-size: 10.5px; color: #8c96a1; text-transform: uppercase; }
+    .kpi-v { font-family: var(--mono); font-size: 18px; font-weight: 700; margin-top: 3px; }
+    .pos { color: var(--green); } .neg { color: var(--red); } .gold { color: var(--gold-bright); }
+    .svg-box { overflow-x: auto; border: 1px solid #262b31; border-radius: 3px; background: #0d0f12; padding: 6px; margin-bottom: 14px; }
+    .svg-box svg { max-width: 100%; height: auto; display: block; }
+    table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12.5px; background: #fff; border: 1px solid var(--line); margin-bottom: 14px; }
+    .console table { background: var(--dark-2); border-color: #2a3138; color: #dce3ea; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+    .console th, .console td { border-bottom-color: #222830; }
+    th { font-weight: 700; background: var(--paper-2); }
+    .console th { background: #14181c; color: #8c96a1; }
+    .num { text-align: right; white-space: nowrap; }
+    textarea, input[type="text"], input[type="number"], select {
+      background: #0d0f12; color: #e6eaee; border: 1px solid #303740; border-radius: 3px;
+      padding: 8px 10px; font-family: var(--mono); font-size: 12.5px;
+    }
+    textarea { width: 100%; resize: vertical; }
+    .btn { background: var(--gold-bright); color: #111315; border: none; font-family: var(--mono); font-weight: 700; font-size: 12.5px; padding: 8px 14px; border-radius: 3px; cursor: pointer; }
+    .btn-ghost { background: transparent; color: #e6eaee; border: 1px solid #303740; font-family: var(--mono); font-size: 12px; padding: 7px 12px; border-radius: 3px; cursor: pointer; }
+    .diag { background: var(--dark-2); border-left: 3px solid var(--gold-bright); padding: 10px 12px; margin-bottom: 8px; font-size: 13px; }
+    .diag.critical, .diag.error { border-left-color: var(--red); }
+    .diag.ok { border-left-color: var(--green); }
+    .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .field-box { background: var(--dark-2); border: 1px solid #2a3138; padding: 10px; border-radius: 3px; }
+    .field-box label { display: block; font-family: var(--mono); font-size: 11px; color: #8c96a1; margin-bottom: 5px; }
+    .field-box input { width: 100%; }
+    footer { padding: 24px 0 40px; font-size: 13px; color: var(--ink-dim); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    footer a { color: var(--gold); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="logo" href="../index.html"><span class="logo-sq"></span>TimingLens v0.5</a>
+      <a class="back" href="../index.html">&larr; All 12 Timing Tools</a>
+    </div>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="wrap">
+        <div class="kicker">Interactive Browser Tool · 100% Local</div>
+        <h1>Vivado report_timing_summary &amp; Critical-Path Waterfall Analyzer</h1>
+        <p class="lead">Parse AMD/Xilinx Vivado WNS/TNS/WHS summaries, LUT/CARRY4 logic vs routing breakdowns, fanout hotspots, and stage waterfalls offline.</p>
+      </div>
+    </section>
+    
+    <section class="sec"><div class="wrap">
+      <h2>Live Zero-Upload Vivado Parser &amp; Waterfall</h2>
+      <div class="console">
+        <div style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <span style="font-family:var(--mono);font-size:12px;color:#9aa4af;">Paste any Vivado report or drop a <code>.rpt</code> file below:</span>
+          <div style="display:flex;gap:8px;">
+            <input id="rptFile" type="file" accept=".rpt,.txt,.log" style="font-size:11.5px;"/>
+            <button id="btnRun" class="btn" type="button">Analyze Locally</button>
+          </div>
+        </div>
+        <textarea id="rptInput" rows="10">Copyright 1986-2022 Xilinx, Inc. All Rights Reserved.
+Copyright 2022-2024 Advanced Micro Devices, Inc. All Rights Reserved.
+---------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2024.1 (win64) Build 5076996 Wed May 22 18:37:14 MDT 2024
+| Date         : Thu Nov 21 09:14:22 2026
+| Host         : fpga-build-01 running 64-bit Ubuntu 22.04.4 LTS
+| Command      : report_timing_summary -delay_type min_max -report_unconstrained -max_paths 10 -file vivado_artix7_spi.rpt
+| Design       : spi_master_top
+| Device       : 7a100t-csg324
+| Speed File   : -1  PRODUCTION 1.23 2018-06-13
+---------------------------------------------------------------------------------------------------------------------------------------------
+
+Timing Summary Report
+
+------------------------------------------------------------------------------------------------
+| Timer Settings
+| --------------
+------------------------------------------------------------------------------------------------
+
+  Enable Multi Corner Analysis               :  Yes
+  Enable Pessimism Removal                   :  Yes
+  Pessimism Removal Resolution               :  Nearest Common Node
+  Enable Input Delay Default Clock           :  No
+  Enable Preset / Clear Arcs                 :  No
+  Disable Flight Delays                      :  No
+  Ignore I/O Paths                           :  No
+  Timing Early Launch at Borrowing Latches   :  No
+  Borrow Time for Max Delay Exceptions       :  Yes
+  Merge Timing Exceptions                    :  Yes
+  Inter-SLR Compensation                     :  Conservative
+
+------------------------------------------------------------------------------------------------
+| Design Timing Summary
+| ---------------------
+------------------------------------------------------------------------------------------------
+
+    WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints     WPWS(ns)     TPWS(ns)  TPWS Failing Endpoints  TPWS Total Endpoints
+    -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------     --------     --------  ----------------------  --------------------
+      1.842        0.000                      0                 1428        0.118        0.000                      0                 1428        4.500        0.000                       0                   612
+
+
+All user specified timing constraints are met.
+
+
+------------------------------------------------------------------------------------------------
+| Clock Summary
+| -------------
+------------------------------------------------------------------------------------------------
+
+Clock        Waveform(ns)       Period(ns)      Frequency(MHz)
+-----        ------------       ----------      --------------
+sys_clk_pin  {0.000 5.000}      10.000          100.000
+spi_sclk     {0.000 20.000}     40.000          25.000
+
+
+------------------------------------------------------------------------------------------------
+| Max Delay Paths
+| ---------------
+------------------------------------------------------------------------------------------------
+Slack (MET) :             1.842ns  (required time - arrival time)
+  Source:                 u_spi_ctrl/tx_shift_reg[15]/C
+                            (rising edge-triggered cell FDRE clocked by sys_clk_pin  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            u_spi_ctrl/crc16_acc_reg[15]/D
+                            (rising edge-triggered cell FDRE clocked by sys_clk_pin  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             sys_clk_pin
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            10.000ns  (sys_clk_pin rise@10.000ns - sys_clk_pin rise@0.000ns)
+  Data Path Delay:        7.894ns  (logic 2.918ns (36.965%)  route 4.976ns (63.035%))
+  Logic Levels:           6  (CARRY4=2 LUT4=1 LUT6=3)
+  Clock Path Skew:        -0.064ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    4.812ns = ( 14.812 - 10.000 )
+    Source Clock Delay      (SCD):    5.104ns
+    Clock Pessimism Removal (CPR):    0.228ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock sys_clk_pin rise edge)
+                                                      0.000     0.000 r
+    E3                   IBUF (Prop_ibuf_I_O)         1.482     1.482 r  sys_clk_IBUF_inst/O
+                         net (fo=1, routed)           1.972     3.454    sys_clk_IBUF
+    BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.096     3.550 r  sys_clk_IBUF_BUFG_inst/O
+                         net (fo=612, routed)         1.554     5.104    u_spi_ctrl/sys_clk_IBUF_BUFG
+    SLICE_X18Y42         FDRE                                         r  u_spi_ctrl/tx_shift_reg[15]/C
+  -------------------------------------------------------------------    -------------------
+    SLICE_X18Y42         FDRE (Prop_fdre_C_Q)         0.456     5.560 r  u_spi_ctrl/tx_shift_reg[15]/Q
+                         net (fo=9, routed)           1.148     6.708    u_spi_ctrl/tx_shift[15]
+    SLICE_X19Y43         LUT6 (Prop_lut6_I2_O)        0.124     6.832 r  u_spi_ctrl/crc_poly_i_1/O
+                         net (fo=14, routed)          1.362     8.194    u_spi_ctrl/crc_xor_bit
+    SLICE_X20Y44         LUT4 (Prop_lut4_I1_O)        0.124     8.318 r  u_spi_ctrl/crc_stage1_i_2/O
+                         net (fo=4, routed)           0.812     9.130    u_spi_ctrl/crc_s1[3]
+    SLICE_X20Y44         CARRY4 (Prop_carry4_S[3]_CO[3])
+                                                      0.526     9.656 r  u_spi_ctrl/crc_add_carry/CO[3]
+                         net (fo=1, routed)           0.000     9.656    u_spi_ctrl/crc_add_carry_n_0
+    SLICE_X20Y45         CARRY4 (Prop_carry4_CI_O[3])
+                                                      0.329     9.985 r  u_spi_ctrl/crc_add_carry__0/O[3]
+                         net (fo=3, routed)           0.892    10.877    u_spi_ctrl/crc_sum[7]
+    SLICE_X21Y46         LUT6 (Prop_lut6_I0_O)        0.307    11.184 r  u_spi_ctrl/crc_mix_i_1/O
+                         net (fo=2, routed)           0.762    11.946    u_spi_ctrl/crc_mix[15]
+    SLICE_X21Y46         LUT6 (Prop_lut6_I4_O)        0.124    12.070 r  u_spi_ctrl/crc_next_i_15/O
+                         net (fo=1, routed)           0.000    12.070    u_spi_ctrl/crc_next[15]
+    SLICE_X21Y46         FDRE                                         r  u_spi_ctrl/crc16_acc_reg[15]/D
+  -------------------------------------------------------------------    -------------------
+                         (clock sys_clk_pin rise edge)
+                                                     10.000    10.000 r
+    E3                   IBUF (Prop_ibuf_I_O)         1.411     11.411 r  sys_clk_IBUF_inst/O
+                         net (fo=1, routed)           1.868     13.279    sys_clk_IBUF
+    BUFGCTRL_X0Y16       BUFG (Prop_bufg_I_O)         0.091     13.370 r  sys_clk_IBUF_BUFG_inst/O
+                         net (fo=612, routed)         1.442     14.812    u_spi_ctrl/sys_clk_IBUF_BUFG
+    SLICE_X21Y46         FDRE                                         r  u_spi_ctrl/crc16_acc_reg[15]/C
+                         clock pessimism              0.228    15.040
+                         clock uncertainty           -0.035    15.005
+    SLICE_X21Y46         FDRE (Setup_fdre_C_D)       -0.165    14.840    u_spi_ctrl/crc16_acc_reg[15]
+  -------------------------------------------------------------------
+                         required time                         14.840
+                         arrival time                         -12.998
+  -------------------------------------------------------------------
+                         slack                                  1.842
+
+Slack (MET) :             2.416ns  (required time - arrival time)
+  Source:                 u_spi_ctrl/bit_cnt_reg[0]/C
+                            (rising edge-triggered cell FDRE clocked by sys_clk_pin  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            u_spi_ctrl/rx_fifo_we_reg/D
+                            (rising edge-triggered cell FDRE clocked by sys_clk_pin  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             sys_clk_pin
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            10.000ns  (sys_clk_pin rise@10.000ns - sys_clk_pin rise@0.000ns)
+  Data Path Delay:        7.310ns  (logic 2.180ns (29.822%)  route 5.130ns (70.178%))
+  Logic Levels:           4  (LUT4=1 LUT6=3)
+  Clock Path Skew:        -0.048ns (DCD - SCD + CPR)
+
+------------------------------------------------------------------------------------------------
+| Min Delay Paths
+| ---------------
+------------------------------------------------------------------------------------------------
+Slack (MET) :             0.118ns  (arrival time - required time)
+  Source:                 u_spi_ctrl/sclk_sync_reg[0]/C
+                            (rising edge-triggered cell FDRE clocked by sys_clk_pin  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Destination:            u_spi_ctrl/sclk_sync_reg[1]/D
+                            (rising edge-triggered cell FDRE clocked by sys_clk_pin  {rise@0.000ns fall@5.000ns period=10.000ns})
+  Path Group:             sys_clk_pin
+  Path Type:              Hold (Min at Fast Process Corner)
+  Requirement:            0.000ns  (sys_clk_pin rise@0.000ns - sys_clk_pin rise@0.000ns)
+  Data Path Delay:        0.244ns  (logic 0.141ns (57.787%)  route 0.103ns (42.213%))
+  Logic Levels:           0
+  Clock Path Skew:        0.015ns (DCD - SCD - CPR)
+</textarea>
+        <div id="staKpis" class="kpi-grid" style="margin-top:14px;"></div>
+        <div id="staSvg" class="svg-box"></div>
+        <div id="staDiags"></div>
+      </div>
+    </div></section>
+  
+  </main>
+  <footer>
+    <div class="wrap" style="display:flex;justify-content:space-between;width:100%;flex-wrap:wrap;gap:12px;">
+      <div>TimingLens v0.5.0 · 100% Local Zero-Upload Hardware Timing Toolkit</div>
+      <div style="display:flex;gap:14px;">
+        <a href="../index.html">Home</a>
+        <a href="../privacy.html">Privacy</a>
+        <a href="https://github.com/3444170875qqcom-blip/timing-lens">GitHub</a>
+      </div>
+    </div>
+  </footer>
+  <script type="module">
+    import { parseTimingReport } from "../engine/sta_parser.js";
+    import { diagnoseBottlenecks, exportCriticalPathSvg } from "../engine/analyzer.js";
+
+    function run() {
+      const text = document.getElementById("rptInput").value;
+      const r = parseTimingReport(text);
+      const s = r.summary;
+      document.getElementById("staKpis").innerHTML = `
+        <div class="kpi"><div class="kpi-l">Design / Status</div><div class="kpi-v ${s.status === "MET" ? "pos" : "neg"}">${r.designName} · ${s.status}</div></div>
+        <div class="kpi"><div class="kpi-l">Setup WNS</div><div class="kpi-v ${s.wns < 0 ? "neg" : "pos"}">${s.wns !== null ? s.wns.toFixed(3) + " ns" : "N/A"}</div></div>
+        <div class="kpi"><div class="kpi-l">Derived Fmax</div><div class="kpi-v gold">${s.fmaxMhz !== null ? s.fmaxMhz.toFixed(2) + " MHz" : "N/A"}</div></div>
+        <div class="kpi"><div class="kpi-l">Hold WHS</div><div class="kpi-v">${s.whs !== null ? s.whs.toFixed(3) + " ns" : "N/A"}</div></div>
+      `;
+      document.getElementById("staSvg").innerHTML = exportCriticalPathSvg(r, { width: 880 });
+      document.getElementById("staDiags").innerHTML = diagnoseBottlenecks(r)
+        .map(d => `<div class="diag ${d.severity}"><strong>[${d.category}]</strong> ${d.title}<div style="color:#9aa4af;margin-top:3px;">${d.recommendation}</div></div>`).join("");
+    }
+    document.getElementById("btnRun").addEventListener("click", run);
+    document.getElementById("rptFile").addEventListener("change", async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      document.getElementById("rptInput").value = await f.text();
+      run();
+    });
+    run();
+  </script>
+</body>
+</html>

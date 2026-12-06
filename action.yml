@@ -1,0 +1,35 @@
+name: "TimingLens STA CI Gate"
+description: "Zero-dependency local FPGA/ASIC Static Timing Analysis regression gate for Quartus TimeQuest, Vivado, and OpenSTA reports with Markdown Job Summary."
+author: "Zhiqiang Li"
+branding:
+  icon: "activity"
+  color: "orange"
+
+inputs:
+  report:
+    description: "Path to the head/PR timing report (.sta.rpt / .rpt)"
+    required: true
+  base-report:
+    description: "Optional baseline timing report for before/after delta comparison"
+    required: false
+    default: ""
+  min-wns:
+    description: "Minimum acceptable Setup WNS in nanoseconds (default: 0.0)"
+    required: false
+    default: "0.0"
+  min-whs:
+    description: "Minimum acceptable Hold WHS in nanoseconds (default: 0.0)"
+    required: false
+    default: "0.0"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run TimingLens CI Gate
+      shell: bash
+      run: |
+        ARGS=("${{ inputs.report }}" "--min-wns" "${{ inputs.min-wns }}" "--min-whs" "${{ inputs.min-whs }}")
+        if [ -n "${{ inputs.base-report }}" ]; then
+          ARGS+=("--base" "${{ inputs.base-report }}")
+        fi
+        node "${{ github.action_path }}/bin/timinglens.mjs" ci-gate "${ARGS[@]}"

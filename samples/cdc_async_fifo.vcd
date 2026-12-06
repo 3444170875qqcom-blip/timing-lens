@@ -1,0 +1,108 @@
+$date
+  Thu Nov 21 11:12:00 2026
+$end
+$version
+  Verilator 5.024 (TimingLens Async FIFO CDC Sample)
+$end
+$timescale
+  1ns
+$end
+$scope module tb_cdc_fifo $end
+  $var wire 1 ! wr_clk $end
+  $var wire 1 " rd_clk $end
+  $scope module u_fifo $end
+    $var reg 4 # wr_ptr_gray [3:0] $end
+    $var reg 4 $ rd_ptr_gray [3:0] $end
+    $var wire 1 % full $end
+    $var wire 1 & empty $end
+  $upscope $end
+$upscope $end
+$enddefinitions $end
+$dumpvars
+0!
+0"
+b0000 #
+b0000 $
+0%
+1&
+$end
+#5
+1!
+#7
+1"
+#10
+0!
+b0001 #
+0&
+#14
+0"
+#15
+1!
+#20
+0!
+b0011 #
+#21
+1"
+b0001 $
+#25
+1!
+#28
+0"
+#30
+0!
+b0010 #
+#35
+1!
+1"
+b0011 $
+#40
+0!
+b0110 #
+#42
+0"
+#45
+1!
+#49
+1"
+b0010 $
+#50
+0!
+b0111 #
+#55
+1!
+#56
+0"
+#60
+0!
+b0101 #
+1%
+#63
+1"
+b0110 $
+0%
+#65
+1!
+#70
+0!
+0"
+#75
+1!
+#77
+1"
+b0111 $
+#80
+0!
+#84
+0"
+#85
+1!
+#90
+0!
+#91
+1"
+b0101 $
+1&
+#95
+1!
+#100
+0!

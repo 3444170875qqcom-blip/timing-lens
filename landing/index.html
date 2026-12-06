@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TimingLens v0.5 — Zero-Upload FPGA/ASIC STA Parser, VCD Waveform Viewer, SDC Linter &amp; CI Gate</title>
+  <meta name="description" content="Parse Intel Quartus TimeQuest (.sta.rpt), AMD Vivado, and OpenSTA timing reports locally in VS Code, Edge, Firefox, CLI, MCP, or GitHub Actions. Interactive VCD waveform viewer and timing closure diff." />
+  <style>
+    :root {
+      --paper: #f7f4ee;
+      --paper-2: #efeae0;
+      --ink: #16191c;
+      --ink-dim: #525962;
+      --line: #d7d0c3;
+      --dark: #111315;
+      --dark-2: #191d21;
+      --gold: #8c5e1a;
+      --gold-bright: #d49a3a;
+      --green: #4fb37c;
+      --red: #e06c75;
+      --serif: Georgia, "Times New Roman", serif;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      --mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 15.5px; line-height: 1.62; }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 0 22px; }
+    header { border-bottom: 1px solid var(--line); padding: 18px 0; }
+    .nav { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .logo { font-family: var(--mono); font-weight: 700; font-size: 15px; letter-spacing: 0.4px; display: inline-flex; align-items: center; gap: 9px; color: var(--ink); text-decoration: none; }
+    .logo-sq { width: 13px; height: 13px; border: 2px solid var(--gold); background: linear-gradient(135deg, var(--gold) 0 42%, transparent 42%); }
+    .nav-links { display: flex; gap: 18px; font-size: 13.5px; color: var(--ink-dim); flex-wrap: wrap; }
+    .nav-links a { color: inherit; text-decoration: none; }
+    .nav-links a:hover { color: var(--ink); }
+
+    .hero { padding: 54px 0 42px; border-bottom: 1px solid var(--line); }
+    .kicker { font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: 1.1px; color: var(--gold); margin-bottom: 14px; }
+    h1 { font-family: var(--serif); font-size: clamp(32px, 5vw, 48px); line-height: 1.14; font-weight: 400; margin: 0 0 18px; max-width: 860px; }
+    .lead { font-size: 17px; color: var(--ink-dim); max-width: 730px; margin: 0 0 26px; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .btn { display: inline-block; padding: 11px 20px; font-weight: 600; font-size: 14px; text-decoration: none; border-radius: 3px; cursor: pointer; border: 1px solid var(--ink); font-family: var(--sans); }
+    .btn-dark { background: var(--ink); color: var(--paper); }
+    .btn-dark:hover { background: #262b31; }
+    .btn-outline { background: transparent; color: var(--ink); border-color: var(--line); }
+    .btn-outline:hover { border-color: var(--ink); }
+    .cta-note { font-family: var(--mono); font-size: 12px; color: var(--ink-dim); }
+
+    .bench { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); margin-top: 36px; }
+    .bench-cell { background: var(--paper); padding: 15px 17px; }
+    .bench-val { font-family: var(--mono); font-size: 18px; font-weight: 700; color: var(--ink); }
+    .bench-lbl { font-size: 12.5px; color: var(--ink-dim); margin-top: 3px; }
+
+    section.band { padding: 46px 0; border-bottom: 1px solid var(--line); }
+    h2 { font-family: var(--serif); font-size: 26px; font-weight: 400; margin: 0 0 10px; }
+    .sec-sub { color: var(--ink-dim); margin: 0 0 22px; max-width: 700px; }
+
+    .console { background: var(--dark); color: #e6eaee; border: 1px solid #262b31; border-radius: 4px; overflow: hidden; }
+    .console-bar { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: var(--dark-2); border-bottom: 1px solid #262b31; gap: 10px; flex-wrap: wrap; }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tab-btn { background: transparent; border: 1px solid #303740; color: #9aa4af; font-family: var(--mono); font-size: 12px; padding: 5px 10px; border-radius: 2px; cursor: pointer; }
+    .tab-btn.active { border-color: var(--gold-bright); color: var(--gold-bright); background: rgba(212, 154, 58, 0.14); }
+    .console-body { padding: 16px; }
+    .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .kpi { background: var(--dark-2); border: 1px solid #2a3138; padding: 10px 12px; border-radius: 3px; }
+    .kpi-l { font-family: var(--mono); font-size: 10.5px; color: #8c96a1; text-transform: uppercase; }
+    .kpi-v { font-family: var(--mono); font-size: 17px; font-weight: 700; margin-top: 3px; }
+    .pos { color: var(--green); }
+    .neg { color: var(--red); }
+    .gold { color: var(--gold-bright); }
+    .svg-box { overflow-x: auto; border: 1px solid #262b31; border-radius: 3px; background: #0d0f12; padding: 6px; }
+    .svg-box svg { max-width: 100%; height: auto; display: block; }
+    .ctrl-inline { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-family: var(--mono); font-size: 12px; color: #9aa4af; }
+    .ctrl-inline select { background: #111315; color: #e6eaee; border: 1px solid #303740; padding: 3px 6px; font-family: var(--mono); font-size: 12px; }
+    .vcd-snap { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; font-family: var(--mono); font-size: 11.5px; }
+    .vcd-pill { background: var(--dark-2); border: 1px solid #2a3138; padding: 4px 8px; border-radius: 2px; }
+
+    .cols-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 24px; }
+    .feat h3 { font-size: 16px; margin: 0 0 6px; }
+    .feat p { margin: 0; color: var(--ink-dim); font-size: 14px; }
+
+    .tools-dir { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+    .tool-card { display: block; border: 1px solid var(--line); background: #fff; padding: 16px; text-decoration: none; color: inherit; transition: border-color 0.15s ease; }
+    .tool-card:hover { border-color: var(--gold); }
+    .tool-card-tag { font-family: var(--mono); font-size: 11px; color: var(--gold); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 5px; }
+    .tool-card-title { font-family: var(--mono); font-weight: 700; font-size: 14.5px; margin-bottom: 4px; }
+    .tool-card-meta { font-size: 12.5px; color: var(--ink-dim); }
+
+    .pricing-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; align-items: stretch; }
+    .plan { border: 1px solid var(--line); padding: 24px; background: var(--paper); display: flex; flex-direction: column; justify-content: space-between; }
+    .plan.featured { border-color: var(--gold); background: var(--paper-2); }
+    .plan-tag { font-family: var(--mono); font-size: 11.5px; color: var(--gold); text-transform: uppercase; letter-spacing: 0.8px; }
+    .plan-price { font-family: var(--mono); font-size: 32px; font-weight: 700; margin: 8px 0 4px; }
+    .plan-price span { font-size: 13px; font-weight: 400; color: var(--ink-dim); }
+    .plan ul { padding-left: 18px; margin: 14px 0 22px; color: var(--ink-dim); font-size: 14px; }
+    .plan li { margin-bottom: 6px; }
+
+    .waitlist-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .waitlist-form input { flex: 1 1 220px; padding: 10px 12px; border: 1px solid var(--line); background: #fff; font-size: 14px; font-family: var(--mono); border-radius: 3px; }
+    .suite-banner { background: var(--paper-2); border: 1px solid var(--line); padding: 18px 20px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+    footer { padding: 26px 0 40px; font-size: 13px; color: var(--ink-dim); }
+    footer a { color: var(--gold); text-decoration: none; }
+    code { font-family: var(--mono); font-size: 0.92em; background: var(--paper-2); padding: 1px 4px; border-radius: 2px; }
+    .console code { background: #1f252c; color: var(--gold-bright); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="logo" href="./index.html"><span class="logo-sq"></span>TimingLens</a>
+      <nav class="nav-links">
+        <a href="#closure">Live Closure Demo</a>
+        <a href="#vcd">VCD Viewer</a>
+        <a href="#tools">12 Timing Tools</a>
+        <a href="#ecosystem">VS Code / MCP / CI</a>
+        <a href="#waitlist">Pro Waitlist</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap">
+        <div class="kicker">VS Code · Open VSX · Edge / Firefox · Node CLI · MCP Server · GitHub Action · Zero Cloud Upload</div>
+        <h1>Inspect FPGA &amp; ASIC timing reports, VCD waveforms, and SDC constraints — 100% locally.</h1>
+        <p class="lead">
+          Turn 250 KB Intel Quartus TimeQuest <code>.sta.rpt</code>, AMD Vivado <code>report_timing_summary</code>, and OpenSTA logs into
+          critical-path waterfalls, before/after pipeline diffs, and automated CI regression gates without uploading proprietary RTL or silicon reports to the cloud.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-dark" href="#closure">Explore Real Cyclone IV E Closure Diff</a>
+          <a class="btn btn-outline" href="./tools/timing-diff-tool.html">Open Timing Diff Workbench</a>
+          <span class="cta-note">v0.5.0 · Zero npm runtime deps · Verified on 5 real Quartus builds</span>
+        </div>
+
+        <div class="bench">
+          <div class="bench-cell">
+            <div class="bench-val">79.09 → 125.19 MHz</div>
+            <div class="bench-lbl">Real EP4CE6F17C8 <code>dot4_comb</code> → <code>dot4_pipe1</code> (+58.3% Fmax)</div>
+          </div>
+          <div class="bench-cell">
+            <div class="bench-val">-2.644 → +2.012 ns</div>
+            <div class="bench-lbl">Setup WNS closure (+4.656 ns gain, TNS -35.478 → 0.000 ns)</div>
+          </div>
+          <div class="bench-cell">
+            <div class="bench-val">72.94 → 103.97 MHz</div>
+            <div class="bench-lbl">Real 8-lane MAC <code>dot8_comb</code> → <code>dot8_pipe1</code> (+4.092 ns WNS)</div>
+          </div>
+          <div class="bench-cell">
+            <div class="bench-val">0 bytes uploaded</div>
+            <div class="bench-lbl">Pure ESM parser runs offline in VS Code, Browser, CLI &amp; MCP</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="closure" class="band">
+      <div class="wrap">
+        <h2>Live Quartus Pipeline Closure Demo (Real EP4CE6F17C8 `.sta.rpt` Data)</h2>
+        <p class="sec-sub">
+          Switch between five real Intel/Altera Quartus TimeQuest builds targeting 100.0 MHz (10.000 ns period) on Cyclone IV E <code>EP4CE6F17C8</code>,
+          and see exact Slow 1200mV 85C Fmax, WNS, TNS, critical-path data delay, and pipeline delta against baseline.
+        </p>
+
+        <div class="console">
+          <div class="console-bar">
+            <div class="tabs" id="closureTabs">
+              <button class="tab-btn active" data-key="dot4_comb" type="button">dot4_comb (FAIL)</button>
+              <button class="tab-btn" data-key="dot4_pipe1" type="button">dot4_pipe1 (MET)</button>
+              <button class="tab-btn" data-key="dot4_pipe2" type="button">dot4_pipe2 (MET)</button>
+              <button class="tab-btn" data-key="dot8_comb" type="button">dot8_comb (FAIL)</button>
+              <button class="tab-btn" data-key="dot8_pipe1" type="button">dot8_pipe1 (MET)</button>
+            </div>
+            <div id="closureDiffBadge" style="font-family:var(--mono);font-size:12px;color:var(--gold-bright);">Baseline build</div>
+          </div>
+          <div class="console-body">
+            <div class="kpi-row" id="closureKpis"></div>
+            <div class="svg-box" id="closureSvg"></div>
+            <div id="closureNote" style="margin-top:12px;font-family:var(--mono);font-size:12px;color:#9aa4af;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="vcd" class="band">
+      <div class="wrap">
+        <h2>Interactive IEEE 1364 VCD Waveform Viewer</h2>
+        <p class="sec-sub">
+          Inspect simulation waveforms directly in the browser without booting GTKWave. Switch between AXI-Stream backpressure and async-FIFO Gray-code CDC samples, drag the cursor, and switch Hex/Bin/Dec radix.
+        </p>
+        <div class="console">
+          <div class="console-bar">
+            <div class="tabs" id="vcdSampleTabs">
+              <button class="tab-btn active" data-vcd="axis" type="button">axi_stream_handshake.vcd</button>
+              <button class="tab-btn" data-vcd="cdc" type="button">cdc_async_fifo.vcd</button>
+            </div>
+            <div class="ctrl-inline">
+              <label>Cursor: <input id="homeVcdCursor" type="range" min="0" max="100" value="35" /> <span id="homeVcdTime">35 ns</span></label>
+              <label>Radix:
+                <select id="homeVcdRadix">
+                  <option value="hex">Hex</option>
+                  <option value="bin">Bin</option>
+                  <option value="dec">Dec</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <div class="console-body">
+            <div class="svg-box" id="homeVcdSvg"></div>
+            <div class="vcd-snap" id="homeVcdSnap"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="ecosystem" class="band">
+      <div class="wrap">
+        <h2>One zero-dependency core, everywhere hardware engineers work</h2>
+        <p class="sec-sub">Identical pure-ESM parsers power the VS Code extension, Edge/Firefox side panel, Node CLI, stdio MCP server for AI coding agents, and GitHub Actions CI gate.</p>
+        <div class="cols-3">
+          <div class="feat">
+            <h3>VS Code &amp; Open VSX (<code>.vsix</code>)</h3>
+            <p>Right-click any <code>.sta.rpt</code>, <code>.rpt</code>, <code>.vcd</code>, or <code>.sdc/.xdc</code> file in your RTL workspace to render WNS/Fmax waterfalls, waveform viewers, and constraint lint inside an offline Webview.</p>
+          </div>
+          <div class="feat">
+            <h3>Edge &amp; Firefox Side Panel</h3>
+            <p>Reviewing a CI timing log or raw GitHub <code>.sta.rpt</code>? Click "Analyze Page" in the side panel to parse WNS/TNS, highlight routing bottlenecks, and diff runs locally.</p>
+          </div>
+          <div class="feat">
+            <h3>CLI + MCP Server + GitHub Action</h3>
+            <p>Gate PRs with <code>timinglens ci-gate head.rpt --min-wns 0.0</code> (exit code 1 on violation) or connect <code>timinglens-mcp</code> to Claude Code, Cursor, or Codex for verified RTL timing triage.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tools" class="band">
+      <div class="wrap">
+        <h2>12 Free Offline Timing, Waveform &amp; Constraint Tools</h2>
+        <p class="sec-sub">Every benchmark and calculator below runs 100% client-side using the same TimingLens v0.5.0 parser engine.</p>
+        <!-- TOOLS_DIR_START -->
+        <div class="tools-dir">
+          <a class="tool-card" href="./tools/quartus-dot4-comb-timing.html">
+            <div class="tool-card-tag">Quartus Real Case</div>
+            <div class="tool-card-title">Quartus dot4_comb Timing Violation Breakdown (-2.644 ns)</div>
+            <div class="tool-card-meta">VIOLATED · 79.09 MHz Fmax · WNS -2.644 ns</div>
+          </a>
+          <a class="tool-card" href="./tools/quartus-dot4-pipe1-timing.html">
+            <div class="tool-card-tag">Quartus Real Case</div>
+            <div class="tool-card-title">Quartus dot4_pipe1 Timing Closure (+2.012 ns / 125.19 MHz)</div>
+            <div class="tool-card-meta">MET · 125.19 MHz Fmax · WNS 2.012 ns</div>
+          </a>
+          <a class="tool-card" href="./tools/quartus-dot4-pipe2-timing.html">
+            <div class="tool-card-tag">Quartus Real Case</div>
+            <div class="tool-card-title">Quartus dot4_pipe2 2-Stage Pipeline Analysis (106.18 MHz)</div>
+            <div class="tool-card-meta">MET · 106.18 MHz Fmax · WNS 0.582 ns</div>
+          </a>
+          <a class="tool-card" href="./tools/quartus-dot8-comb-timing.html">
+            <div class="tool-card-tag">Quartus Real Case</div>
+            <div class="tool-card-title">Quartus dot8_comb 8-Lane MAC Violation (-3.710 ns / 72.94 MHz)</div>
+            <div class="tool-card-meta">VIOLATED · 72.94 MHz Fmax · WNS -3.71 ns</div>
+          </a>
+          <a class="tool-card" href="./tools/quartus-dot8-pipe1-timing.html">
+            <div class="tool-card-tag">Quartus Real Case</div>
+            <div class="tool-card-title">Quartus dot8_pipe1 8-Lane Pipelined Closure (103.97 MHz)</div>
+            <div class="tool-card-meta">MET · 103.97 MHz Fmax · WNS 0.382 ns</div>
+          </a>
+          <a class="tool-card" href="./tools/vivado-timing-analyzer.html">
+            <div class="tool-card-tag">Vivado Parser</div>
+            <div class="tool-card-title">Vivado report_timing_summary &amp; Critical-Path Waterfall Analyzer</div>
+            <div class="tool-card-meta">Sample: spi_master_top · WNS 1.842 ns · Fmax 122.58 MHz</div>
+          </a>
+          <a class="tool-card" href="./tools/opensta-timing-analyzer.html">
+            <div class="tool-card-tag">OpenSTA / PrimeTime</div>
+            <div class="tool-card-title">OpenSTA &amp; PrimeTime report_timing Browser Analyzer</div>
+            <div class="tool-card-meta">Sample: picorv32_top · WNS 3.44 ns · Fmax 152.44 MHz</div>
+          </a>
+          <a class="tool-card" href="./tools/vcd-waveform-viewer.html">
+            <div class="tool-card-tag">VCD Waveform</div>
+            <div class="tool-card-title">Online Zero-Upload VCD Waveform Viewer</div>
+            <div class="tool-card-meta">IEEE 1364 .vcd · Zoom, cursor scrubber, Hex/Bin/Dec</div>
+          </a>
+          <a class="tool-card" href="./tools/sdc-xdc-linter.html">
+            <div class="tool-card-tag">SDC / XDC Lint</div>
+            <div class="tool-card-title">SDC / XDC Timing Constraint Linter &amp; Clock Calculator</div>
+            <div class="tool-card-meta">Catches missing I/O delays, CDC clocks &amp; risky false paths</div>
+          </a>
+          <a class="tool-card" href="./tools/timing-diff-tool.html">
+            <div class="tool-card-tag">Timing Diff</div>
+            <div class="tool-card-title">Before / After Timing Report Diff Tool</div>
+            <div class="tool-card-meta">Side-by-side WNS, TNS, Fmax &amp; endpoint regression diff</div>
+          </a>
+          <a class="tool-card" href="./tools/setup-hold-slack-calculator.html">
+            <div class="tool-card-tag">Calculator</div>
+            <div class="tool-card-title">Interactive Setup / Hold Slack, Fmax &amp; Clock Skew Calculator</div>
+            <div class="tool-card-meta">Setup/Hold slack, clock uncertainty, skew &amp; Fmax equations</div>
+          </a>
+          <a class="tool-card" href="./tools/fpga-pipeline-fmax-guide.html">
+            <div class="tool-card-tag">Benchmark Guide</div>
+            <div class="tool-card-title">FPGA Pipeline Closure Benchmark Guide (Real Cyclone IV E Data)</div>
+            <div class="tool-card-meta">dot4_comb vs dot4_pipe1 vs dot4_pipe2 + interactive estimator</div>
+          </a>
+        </div>
+        <!-- TOOLS_DIR_END -->
+      </div>
+    </section>
+
+    <section id="waitlist" class="band">
+      <div class="wrap">
+        <h2>Open-Core MIT Engine + Team CI Pro</h2>
+        <p class="sec-sub">Core parsers, VS Code extension, browser side panel, CLI, and MCP server are free and MIT-licensed forever.</p>
+        <div class="pricing-grid">
+          <div class="plan">
+            <div>
+              <div class="plan-tag">Community · MIT</div>
+              <div class="plan-price">$0 <span>forever</span></div>
+              <ul>
+                <li>Quartus TimeQuest, Vivado &amp; OpenSTA parsers</li>
+                <li>VS Code Marketplace, Open VSX, Edge &amp; Firefox extensions</li>
+                <li>IEEE 1364 VCD SVG viewer &amp; SDC/XDC linter</li>
+                <li>Local CLI, MCP server &amp; GitHub Action CI gate</li>
+              </ul>
+            </div>
+            <a class="btn btn-outline" href="https://github.com/3444170875qqcom-blip/timing-lens">Get TimingLens on GitHub</a>
+          </div>
+          <div class="plan featured">
+            <div>
+              <div class="plan-tag">Pro / SiliconSuite Early Access</div>
+              <div class="plan-price">$19 <span>lifetime early-bird</span></div>
+              <ul>
+                <li>Multi-run Fmax trend database &amp; PR flamegraphs</li>
+                <li>PrimeTime/Tempus gigabyte streaming parser</li>
+                <li>Custom SDC company rule packs &amp; SARIF CI output</li>
+                <li>Bundled with SiliconLens datasheet toolkit updates</li>
+              </ul>
+            </div>
+            <form class="waitlist-form" action="https://formspree.io/f/xwlbegjp" method="POST">
+              <input type="hidden" name="product" value="TimingLens v0.5 Pro" />
+              <input type="email" name="email" required placeholder="engineer@company.com" aria-label="Email address" />
+              <button class="btn btn-dark" type="submit">Join Early Access</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="suite-banner" style="margin-top:26px;">
+          <div>
+            <div style="font-family:var(--mono);font-size:11.5px;color:var(--gold);text-transform:uppercase;">Part of SiliconSuite · Zero-Upload Hardware Engineering Tools</div>
+            <strong>Also need to parse semiconductor PDF datasheets into C, Rust <code>no_std</code>, CMSIS-SVD &amp; KiCad symbols?</strong>
+          </div>
+          <a class="btn btn-outline" href="https://3444170875qqcom-blip.github.io/silicon-lens/">Explore SiliconLens &rarr;</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+      <div>TimingLens v0.5.0 · Built by Zhiqiang Li · 100% Local Zero-Upload Architecture</div>
+      <div style="display:flex;gap:16px;">
+        <a href="./privacy.html">Privacy Policy</a>
+        <a href="https://github.com/3444170875qqcom-blip/timing-lens">GitHub</a>
+        <a href="./sitemap.xml">Sitemap</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module">
+    import { parseVcd, getVcdSnapshotAt, renderVcdSvg } from "./engine/vcd_parser.js";
+
+    const QUARTUS_DATA = {
+      dot4_comb: {
+        design: "dot4_comb", status: "VIOLATED", fmax: 79.09, wns: -2.644, tns: -35.478, whs: 3.438, delay: 13.002,
+        from: "a0[3]", to: "y[15]~reg0", baseRef: null,
+        note: "Unpipelined 4-lane combinational multiply-accumulate exceeds 10.000 ns clock window by 2.644 ns (Data Delay 13.002 ns).",
+        paths: [
+          { from: "a0[3]", to: "y[15]~reg0", delay: 13.002, slack: -2.644 },
+          { from: "a0[5]", to: "y[15]~reg0", delay: 12.948, slack: -2.590 },
+          { from: "a2[5]", to: "y[15]~reg0", delay: 12.897, slack: -2.539 },
+          { from: "a2[6]", to: "y[15]~reg0", delay: 12.849, slack: -2.491 },
+          { from: "a0[3]", to: "y[14]~reg0", delay: 12.832, slack: -2.474 }
+        ]
+      },
+      dot4_pipe1: {
+        design: "dot4_pipe1", status: "MET", fmax: 125.19, wns: 2.012, tns: 0.0, whs: 1.237, delay: 3.435,
+        from: "y[8]~reg0", to: "y[8]", baseRef: "dot4_comb",
+        note: "1-stage pipeline registers multiplier products (p0_q..p3_q): Fmax jumps +46.10 MHz (+58.3%), Setup WNS improves +4.656 ns, TNS drops to 0.000 ns!",
+        paths: [
+          { from: "y[8]~reg0", to: "y[8]", delay: 3.435, slack: 2.012 },
+          { from: "y[5]~reg0", to: "y[5]", delay: 3.435, slack: 2.012 },
+          { from: "y[9]~reg0", to: "y[9]", delay: 3.331, slack: 2.080 },
+          { from: "p2_q[3]", to: "y[15]~reg0", delay: 7.581, slack: 2.342 },
+          { from: "p2_q[1]", to: "y[15]~reg0", delay: 7.489, slack: 2.434 }
+        ]
+      },
+      dot4_pipe2: {
+        design: "dot4_pipe2", status: "MET", fmax: 106.18, wns: 0.582, tns: 0.0, whs: 0.396, delay: 4.822,
+        from: "y[12]~reg0", to: "y[12]", baseRef: "dot4_comb",
+        note: "2-stage pipeline closes 100 MHz cleanly (WNS +0.582 ns) and reveals real FPGA placement effect: output pin y[12] routing becomes the limiting arc (4.822 ns) instead of core logic.",
+        paths: [
+          { from: "y[12]~reg0", to: "y[12]", delay: 4.822, slack: 0.582 },
+          { from: "y[5]~reg0", to: "y[5]", delay: 3.331, slack: 2.069 },
+          { from: "y[0]~reg0", to: "y[0]", delay: 3.331, slack: 2.073 },
+          { from: "a0[6]", to: "p0_q[0]", delay: 7.127, slack: 2.949 },
+          { from: "a0[5]", to: "p0_q[0]", delay: 7.118, slack: 2.958 }
+        ]
+      },
+      dot8_comb: {
+        design: "dot8_comb", status: "VIOLATED", fmax: 72.94, wns: -3.710, tns: -49.973, whs: 2.123, delay: 13.634,
+        from: "aq4[0]", to: "y[15]~reg0", baseRef: null,
+        note: "8-lane combinational MAC widens the adder tree and pushes Slow 85C Data Delay to 13.634 ns (WNS -3.710 ns, TNS -49.973 ns).",
+        paths: [
+          { from: "aq4[0]", to: "y[15]~reg0", delay: 13.634, slack: -3.710 },
+          { from: "aq4[0]", to: "y[17]~reg0", delay: 13.454, slack: -3.531 },
+          { from: "bq4[0]", to: "y[15]~reg0", delay: 13.411, slack: -3.487 },
+          { from: "aq4[0]", to: "y[18]~reg0", delay: 13.373, slack: -3.451 },
+          { from: "aq7[0]", to: "y[15]~reg0", delay: 13.362, slack: -3.439 }
+        ]
+      },
+      dot8_pipe1: {
+        design: "dot8_pipe1", status: "MET", fmax: 103.97, wns: 0.382, tns: 0.0, whs: 0.570, delay: 9.514,
+        from: "pq5[1]", to: "y[18]~reg0", baseRef: "dot8_comb",
+        note: "1-stage pipeline on 8-lane MAC cuts critical data delay from 13.634 ns to 9.514 ns (-4.120 ns) and achieves 103.97 MHz (+31.03 MHz, WNS +4.092 ns).",
+        paths: [
+          { from: "pq5[1]", to: "y[18]~reg0", delay: 9.514, slack: 0.382 },
+          { from: "pq5[1]", to: "y[16]~reg0", delay: 9.529, slack: 0.394 },
+          { from: "pq7[0]", to: "y[18]~reg0", delay: 9.496, slack: 0.402 },
+          { from: "pq5[0]", to: "y[18]~reg0", delay: 9.473, slack: 0.423 },
+          { from: "pq6[0]", to: "y[18]~reg0", delay: 9.412, slack: 0.486 }
+        ]
+      }
+    };
+
+    function renderBarSvg(d) {
+      const w = 860, left = 225, right = 90, barW = w - left - right, rowH = 32, top = 46;
+      const h = top + d.paths.length * rowH + 22;
+      const maxV = Math.max(11.5, ...d.paths.map(p => p.delay * 1.08));
+      const pX = left + (10 / maxV) * barW;
+      const rows = d.paths.map((p, i) => {
+        const y = top + i * rowH;
+        const bw = Math.max(4, (p.delay / maxV) * barW);
+        const col = p.slack < 0 ? "#d9534f" : "#4fb37c";
+        return `<text x="12" y="${y + 17}" fill="#dce3ea" font-size="11">${p.from} -&gt; ${p.to}</text>
+          <rect x="${left}" y="${y + 4}" width="${barW}" height="19" fill="#191d21" rx="2"/>
+          <rect x="${left}" y="${y + 4}" width="${bw.toFixed(1)}" height="19" fill="${col}" rx="2"/>
+          <text x="${(left + Math.min(bw + 6, barW - 55)).toFixed(1)}" y="${y + 17}" fill="#e6eaee" font-size="10.5">${p.delay.toFixed(3)} ns</text>
+          <text x="${w - 10}" y="${y + 17}" text-anchor="end" fill="${p.slack < 0 ? "#ff7b72" : "#7ee787"}" font-size="11" font-weight="700">${p.slack > 0 ? "+" : ""}${p.slack.toFixed(3)} ns</text>`;
+      }).join("");
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" style="font-family:var(--mono);background:#111315;">
+        <text x="12" y="22" fill="#d49a3a" font-size="11.5" font-weight="700">SLOW 1200mV 85C SETUP PATHS · ${d.design} (EP4CE6F17C8)</text>
+        ${rows}
+        <line x1="${pX.toFixed(1)}" y1="${top - 8}" x2="${pX.toFixed(1)}" y2="${h - 14}" stroke="#d49a3a" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <text x="${(pX + 4).toFixed(1)}" y="${top - 10}" fill="#d49a3a" font-size="10">10.0 ns (100 MHz)</text>
+      </svg>`;
+    }
+
+    function renderClosure(key) {
+      const d = QUARTUS_DATA[key];
+      const base = d.baseRef ? QUARTUS_DATA[d.baseRef] : null;
+      document.querySelectorAll("#closureTabs .tab-btn").forEach(b => b.classList.toggle("active", b.dataset.key === key));
+      document.getElementById("closureDiffBadge").textContent = base
+        ? `vs ${base.design}: ΔFmax +${(d.fmax - base.fmax).toFixed(2)} MHz · ΔWNS +${(d.wns - base.wns).toFixed(3)} ns`
+        : "Combinational baseline (no pipeline registers)";
+      document.getElementById("closureKpis").innerHTML = `
+        <div class="kpi"><div class="kpi-l">Status</div><div class="kpi-v ${d.status === "MET" ? "pos" : "neg"}">${d.status}</div></div>
+        <div class="kpi"><div class="kpi-l">Slow 85C Fmax</div><div class="kpi-v gold">${d.fmax.toFixed(2)} MHz</div></div>
+        <div class="kpi"><div class="kpi-l">Setup WNS</div><div class="kpi-v ${d.wns < 0 ? "neg" : "pos"}">${d.wns > 0 ? "+" : ""}${d.wns.toFixed(3)} ns</div></div>
+        <div class="kpi"><div class="kpi-l">Setup TNS</div><div class="kpi-v ${d.tns < 0 ? "neg" : "pos"}">${d.tns.toFixed(3)} ns</div></div>
+        <div class="kpi"><div class="kpi-l">Critical Delay</div><div class="kpi-v">${d.delay.toFixed(3)} ns</div></div>
+      `;
+      document.getElementById("closureSvg").innerHTML = renderBarSvg(d);
+      document.getElementById("closureNote").textContent = d.note;
+    }
+
+    document.querySelectorAll("#closureTabs .tab-btn").forEach(b => b.addEventListener("click", () => renderClosure(b.dataset.key)));
+    renderClosure("dot4_comb");
+
+    const VCD_SAMPLES = {
+      axis: `$timescale 1ns $end
+$scope module tb_axi_stream $end
+  $var wire 1 ! clk $end
+  $var wire 1 " rst_n $end
+  $scope module u_axis $end
+    $var wire 1 # tvalid $end
+    $var wire 1 $ tready $end
+    $var wire 16 % tdata [15:0] $end
+    $var wire 1 & tlast $end
+  $upscope $end
+$upscope $end
+$enddefinitions $end
+$dumpvars
+0!
+0"
+0#
+0$
+b0000000000000000 %
+0&
+$end
+#5
+1!
+#10
+0!
+1"
+#15
+1!
+#20
+0!
+1#
+1$
+b0000000010100101 %
+#25
+1!
+#30
+0!
+b0001001000110100 %
+#35
+1!
+#40
+0!
+0$
+b0010001101000101 %
+#45
+1!
+#50
+0!
+#55
+1!
+#60
+0!
+1$
+#65
+1!
+#70
+0!
+b1100101011111110 %
+1&
+#75
+1!
+#80
+0!
+0#
+0&
+b0000000000000000 %
+#85
+1!
+#90
+0!
+#95
+1!
+#100
+0!`,
+      cdc: `$timescale 1ns $end
+$scope module tb_cdc_fifo $end
+  $var wire 1 ! wr_clk $end
+  $var wire 1 " rd_clk $end
+  $scope module u_fifo $end
+    $var reg 4 # wr_ptr_gray [3:0] $end
+    $var reg 4 $ rd_ptr_gray [3:0] $end
+    $var wire 1 % full $end
+    $var wire 1 & empty $end
+  $upscope $end
+$upscope $end
+$enddefinitions $end
+$dumpvars
+0!
+0"
+b0000 #
+b0000 $
+0%
+1&
+$end
+#5
+1!
+#7
+1"
+#10
+0!
+b0001 #
+0&
+#14
+0"
+#15
+1!
+#20
+0!
+b0011 #
+#21
+1"
+b0001 $
+#25
+1!
+#28
+0"
+#30
+0!
+b0010 #
+#35
+1!
+1"
+b0011 $
+#40
+0!
+b0110 #
+#42
+0"
+#45
+1!
+#49
+1"
+b0010 $
+#50
+0!
+b0111 #
+#55
+1!
+#56
+0"
+#60
+0!
+b0101 #
+1%
+#63
+1"
+b0110 $
+0%
+#70
+0!
+0"
+#77
+1"
+b0111 $
+#91
+1"
+b0101 $
+1&
+#100
+0!`
+    };
+
+    let activeVcdKey = "axis";
+    let parsedVcd = parseVcd(VCD_SAMPLES.axis);
+    function renderHomeVcd() {
+      const t = Number(document.getElementById("homeVcdCursor").value);
+      const r = document.getElementById("homeVcdRadix").value;
+      document.getElementById("homeVcdTime").textContent = `${t} ${parsedVcd.timescale}`;
+      document.getElementById("homeVcdSvg").innerHTML = renderVcdSvg(parsedVcd, { width: 880, radix: r, cursorTime: t });
+      const snap = getVcdSnapshotAt(parsedVcd, t, r);
+      document.getElementById("homeVcdSnap").innerHTML = snap
+        .map(s => `<div class="vcd-pill"><span style="color:#8c96a1;">${s.name}:</span> <strong style="color:#d49a3a;">${s.formatted}</strong></div>`)
+        .join("");
+    }
+    document.querySelectorAll("#vcdSampleTabs .tab-btn").forEach(b => b.addEventListener("click", () => {
+      activeVcdKey = b.dataset.vcd;
+      document.querySelectorAll("#vcdSampleTabs .tab-btn").forEach(x => x.classList.toggle("active", x.dataset.vcd === activeVcdKey));
+      parsedVcd = parseVcd(VCD_SAMPLES[activeVcdKey]);
+      renderHomeVcd();
+    }));
+    document.getElementById("homeVcdCursor").addEventListener("input", renderHomeVcd);
+    document.getElementById("homeVcdRadix").addEventListener("change", renderHomeVcd);
+    renderHomeVcd();
+  </script>
+</body>
+</html>

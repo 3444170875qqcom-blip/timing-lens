@@ -1,0 +1,48 @@
+{
+  "name": "timing-lens",
+  "version": "0.5.0",
+  "description": "Zero-upload local FPGA & ASIC Static Timing Analysis (.sta.rpt / Vivado / OpenSTA), IEEE 1364 VCD waveform viewer, SDC/XDC linter, CI regression gate, VS Code extension, and MCP server.",
+  "type": "module",
+  "main": "src/lib/sta_parser.js",
+  "exports": {
+    ".": "./src/lib/sta_parser.js",
+    "./sta": "./src/lib/sta_parser.js",
+    "./vcd": "./src/lib/vcd_parser.js",
+    "./sdc": "./src/lib/sdc_lint.js",
+    "./analyzer": "./src/lib/analyzer.js"
+  },
+  "bin": {
+    "timinglens": "./bin/timinglens.mjs",
+    "timinglens-mcp": "./bin/timinglens-mcp.mjs"
+  },
+  "scripts": {
+    "test": "node tests/test_timinglens.mjs",
+    "build:seo": "node scripts/build_seo_pages.mjs",
+    "build:pkg": "node scripts/build_packages.mjs",
+    "cli": "node bin/timinglens.mjs",
+    "mcp": "node bin/timinglens-mcp.mjs"
+  },
+  "keywords": [
+    "fpga",
+    "asic",
+    "timing-analysis",
+    "sta",
+    "quartus",
+    "timequest",
+    "vivado",
+    "opensta",
+    "primetime",
+    "vcd",
+    "waveform",
+    "sdc",
+    "xdc",
+    "rtl",
+    "verilog",
+    "mcp"
+  ],
+  "author": "Zhiqiang Li",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

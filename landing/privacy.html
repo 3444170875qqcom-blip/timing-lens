@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — TimingLens</title>
+  <meta name="description" content="TimingLens processes FPGA/ASIC timing reports (.sta.rpt, Vivado, OpenSTA), VCD waveforms, and SDC/XDC constraints 100% locally with zero cloud uploads and zero telemetry." />
+  <style>
+    :root {
+      --paper: #f7f4ee;
+      --ink: #16191c;
+      --ink-dim: #525962;
+      --line: #d7d0c3;
+      --gold: #8c5e1a;
+      --serif: Georgia, "Times New Roman", serif;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      --mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 15.5px; line-height: 1.7; }
+    .wrap { max-width: 760px; margin: 0 auto; padding: 36px 22px 60px; }
+    .top { font-family: var(--mono); font-size: 13px; margin-bottom: 24px; }
+    .top a { color: var(--gold); text-decoration: none; }
+    h1 { font-family: var(--serif); font-size: 32px; font-weight: 400; margin: 0 0 8px; }
+    .meta { font-family: var(--mono); font-size: 12.5px; color: var(--ink-dim); margin-bottom: 28px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+    h2 { font-family: var(--serif); font-size: 21px; font-weight: 400; margin: 28px 0 10px; }
+    p, li { color: #262b31; }
+    code { font-family: var(--mono); font-size: 13.5px; background: #efeae0; padding: 1px 5px; border-radius: 2px; }
+    ul { padding-left: 20px; }
+    li { margin-bottom: 6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top"><a href="./index.html">&larr; Back to TimingLens</a></div>
+    <h1>Privacy Policy</h1>
+    <div class="meta">Effective Date: December 6, 2026 &middot; Product: TimingLens v0.5.0 (VS Code, Edge, Firefox, CLI, MCP &amp; Web Tools)</div>
+
+    <h2>1. Core Principle: 100% Local, Zero Cloud Upload</h2>
+    <p>
+      TimingLens is engineered for FPGA, RTL, and ASIC designers working with confidential or NDA silicon projects.
+      All Static Timing Analysis parsing (Quartus TimeQuest <code>.sta.rpt</code>, AMD Vivado, OpenSTA / PrimeTime),
+      IEEE 1364 <code>.vcd</code> waveform rendering, SDC/XDC constraint linting, and timing diff calculations run
+      <strong>100% locally on your device</strong> using zero-dependency pure JavaScript.
+    </p>
+
+    <h2>2. Data We Do NOT Collect</h2>
+    <ul>
+      <li>We do <strong>not</strong> upload, transmit, log, or store your timing reports, netlist node names, VCD waveforms, or SDC/XDC constraints on any server.</li>
+      <li>We do <strong>not</strong> collect telemetry, crash reports, browsing history, analytics, or advertising identifiers.</li>
+      <li>We do <strong>not</strong> sell, rent, or transfer user data to third parties.</li>
+    </ul>
+
+    <h2>3. Browser Extension Permissions</h2>
+    <ul>
+      <li><code>sidePanel</code> / <code>sidebar_action</code>: Displays the TimingLens engineering side panel inside Chrome, Edge, or Firefox.</li>
+      <li><code>activeTab</code> &amp; <code>scripting</code>: Runs strictly on demand only when you click "Analyze Page" to read raw timing/VCD/SDC text from the tab you are currently viewing.</li>
+      <li><code>storage</code>: Stores local UI preferences on your device only.</li>
+    </ul>
+
+    <h2>4. Optional Waitlist Form (Web Landing Page Only)</h2>
+    <p>
+      If you voluntarily submit your email on the web landing page early-access waitlist form, that submission is handled by Formspree solely to notify you about TimingLens Pro releases. The VS Code extension, browser extensions, CLI, MCP server, and offline web tools never make network calls.
+    </p>
+
+    <h2>5. Contact &amp; Source Audit</h2>
+    <p>
+      TimingLens is open-source under the MIT License. Audit the full source code at
+      <a href="https://github.com/3444170875qqcom-blip/timing-lens">github.com/3444170875qqcom-blip/timing-lens</a>
+      or contact <code>3444170875@qq.com</code>.
+    </p>
+  </div>
+</body>
+</html>

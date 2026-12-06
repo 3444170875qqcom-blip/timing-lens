@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-and-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run TimingLens Unit & Integration Tests
+        run: npm test
+      - name: Build 12 pSEO Tool Pages & Sitemap
+        run: npm run build:seo
+      - name: Dogfood TimingLens CI Gate (dot4_comb -> dot4_pipe1)
+        uses: ./
+        with:
+          report: samples/dot4_pipe1.sta.rpt
+          base-report: samples/dot4_comb.sta.rpt
+          min-wns: "0.0"
