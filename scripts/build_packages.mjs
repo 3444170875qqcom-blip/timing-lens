@@ -145,6 +145,15 @@ function generateIconsAndStoreAssets() {
   execFileSync("python", [pyScript], { stdio: "inherit" });
 }
 
+function xmlEscape(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
 function buildVsix() {
   const pkg = JSON.parse(fs.readFileSync(path.join(VSC_DIR, "package.json"), "utf8"));
   const contentTypesXml = `<?xml version="1.0" encoding="utf-8"?>
@@ -162,19 +171,19 @@ function buildVsix() {
   const vsixManifestXml = `<?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Language="en-US" Id="${pkg.name}" Version="${pkg.version}" Publisher="${pkg.publisher}" />
-    <DisplayName>${pkg.displayName}</DisplayName>
-    <Description xml:space="preserve">${pkg.description}</Description>
-    <Tags>${(pkg.keywords || []).join(",")}</Tags>
-    <Categories>${(pkg.categories || []).join(",")}</Categories>
+    <Identity Language="en-US" Id="${xmlEscape(pkg.name)}" Version="${xmlEscape(pkg.version)}" Publisher="${xmlEscape(pkg.publisher)}" />
+    <DisplayName>${xmlEscape(pkg.displayName)}</DisplayName>
+    <Description xml:space="preserve">${xmlEscape(pkg.description)}</Description>
+    <Tags>${xmlEscape((pkg.keywords || []).join(","))}</Tags>
+    <Categories>${xmlEscape((pkg.categories || []).join(","))}</Categories>
     <GalleryFlags>Public</GalleryFlags>
     <Properties>
-      <Property Id="Microsoft.VisualStudio.Code.Engine" Value="${pkg.engines.vscode}" />
+      <Property Id="Microsoft.VisualStudio.Code.Engine" Value="${xmlEscape(pkg.engines.vscode)}" />
       <Property Id="Microsoft.VisualStudio.Code.ExtensionDependencies" Value="" />
       <Property Id="Microsoft.VisualStudio.Code.ExtensionPack" Value="" />
       <Property Id="Microsoft.VisualStudio.Code.ExtensionKind" Value="ui,workspace" />
-      <Property Id="Microsoft.VisualStudio.Services.Links.Source" Value="${pkg.repository.url}" />
-      <Property Id="Microsoft.VisualStudio.Services.Links.GitHub" Value="${pkg.repository.url}" />
+      <Property Id="Microsoft.VisualStudio.Services.Links.Source" Value="${xmlEscape(pkg.repository.url)}" />
+      <Property Id="Microsoft.VisualStudio.Services.Links.GitHub" Value="${xmlEscape(pkg.repository.url)}" />
     </Properties>
     <License>extension/LICENSE</License>
     <Icon>extension/media/icon128.png</Icon>
