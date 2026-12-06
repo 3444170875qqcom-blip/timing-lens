@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "TimingLens — Local FPGA/ASIC STA, VCD & SDC Side Panel",
+  "name": "TimingLens — Local FPGA STA & VCD Panel",
   "short_name": "TimingLens",
   "version": "0.5.0",
-  "description": "Zero-upload browser side panel for Quartus .sta.rpt, Vivado, OpenSTA timing reports, IEEE 1364 VCD waveforms, timing diff, and SDC/XDC linting.",
+  "description": "Zero-upload side panel for Quartus .sta.rpt, Vivado & OpenSTA timing reports, VCD waveforms, timing diffs & SDC linting.",
   "permissions": [
     "sidePanel",
     "activeTab",
