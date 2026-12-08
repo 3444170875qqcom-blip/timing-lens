@@ -6,7 +6,7 @@
  *   - dist/timinglens-v0.5.0-chrome-edge.zip (MV3 package for Edge Add-ons + Chrome Web Store)
  *   - dist/timinglens-v0.5.0-firefox-amo.zip (Firefox AMO MV3 with sidebar_action + gecko id + data_collection_permissions)
  *   - dist/store_assets/*                    (5x 1280x800 PNGs + 1x 440x280 promo PNG)
- *   - Syncs src/lib/*.js into extension/lib/ and vscode-extension/lib/
+ *   - Syncs src/lib/*.js into extension/lib/, landing/engine/, and vscode-extension/lib/
  */
 
 import fs from "node:fs";
@@ -131,7 +131,8 @@ function walkFiles(dir, baseDir = dir) {
 }
 
 function syncCoreLibs() {
-  for (const target of [path.join(EXT_DIR, "lib"), path.join(VSC_DIR, "lib")]) {
+  const targets = [path.join(EXT_DIR, "lib"), path.join(ROOT, "landing", "engine"), path.join(VSC_DIR, "lib")];
+  for (const target of targets) {
     fs.mkdirSync(target, { recursive: true });
     for (const f of LIB_FILES) {
       fs.copyFileSync(path.join(ROOT, "src", "lib", f), path.join(target, f));

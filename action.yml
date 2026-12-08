@@ -1,5 +1,5 @@
 name: "TimingLens STA CI Gate"
-description: "Zero-dependency local FPGA/ASIC Static Timing Analysis regression gate for Quartus TimeQuest, Vivado, and OpenSTA reports with Markdown Job Summary."
+description: "Local timing regression gate for Quartus, Vivado, OpenSTA, and nextpnr with Markdown and optional SARIF output."
 author: "Zhiqiang Li"
 branding:
   icon: "activity"
@@ -21,15 +21,43 @@ inputs:
     description: "Minimum acceptable Hold WHS in nanoseconds (default: 0.0)"
     required: false
     default: "0.0"
+  sarif:
+    description: "Optional path for local SARIF 2.1.0 output, including when the timing gate fails"
+    required: false
+    default: ""
+
+outputs:
+  sarif-path:
+    description: "Path to the SARIF file written by the timing gate"
+    value: "${{ steps.gate.outputs.sarif-path }}"
 
 runs:
   using: "composite"
   steps:
     - name: Run TimingLens CI Gate
+      id: gate
       shell: bash
+      env:
+        TIMINGLENS_REPORT: ${{ inputs.report }}
+        TIMINGLENS_BASE: ${{ inputs.base-report }}
+        TIMINGLENS_MIN_WNS: ${{ inputs.min-wns }}
+        TIMINGLENS_MIN_WHS: ${{ inputs.min-whs }}
+        TIMINGLENS_SARIF: ${{ inputs.sarif }}
       run: |
-        ARGS=("${{ inputs.report }}" "--min-wns" "${{ inputs.min-wns }}" "--min-whs" "${{ inputs.min-whs }}")
-        if [ -n "${{ inputs.base-report }}" ]; then
-          ARGS+=("--base" "${{ inputs.base-report }}")
+        ARGS=("$TIMINGLENS_REPORT" "--min-wns" "$TIMINGLENS_MIN_WNS" "--min-whs" "$TIMINGLENS_MIN_WHS")
+        if [ -n "$TIMINGLENS_BASE" ]; then
+          ARGS+=("--base" "$TIMINGLENS_BASE")
         fi
-        node "${{ github.action_path }}/bin/timinglens.mjs" ci-gate "${ARGS[@]}"
+        if [ -n "$TIMINGLENS_SARIF" ]; then
+          if [[ "$TIMINGLENS_SARIF" == *$'\n'* || "$TIMINGLENS_SARIF" == *$'\r'* ]]; then
+            echo "SARIF output path must fit on one line." >&2
+            exit 2
+          fi
+          ARGS+=("--sarif" "$TIMINGLENS_SARIF")
+        fi
+        status=0
+        node "$GITHUB_ACTION_PATH/bin/timinglens.mjs" ci-gate "${ARGS[@]}" || status=$?
+        if [ -n "$TIMINGLENS_SARIF" ] && [ "$status" -le 1 ] && [ -f "$TIMINGLENS_SARIF" ]; then
+          printf 'sarif-path=%s\n' "$TIMINGLENS_SARIF" >> "$GITHUB_OUTPUT"
+        fi
+        exit "$status"

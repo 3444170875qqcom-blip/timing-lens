@@ -4,9 +4,14 @@
  *   - Intel / Altera Quartus TimeQuest (.sta.rpt)
  *   - AMD / Xilinx Vivado (report_timing_summary / report_timing)
  *   - OpenSTA / Synopsys PrimeTime (report_timing)
+ *   - nextpnr (iCE40, ECP5, Gowin, and Himbaechel)
  *
  * 100% local pure ESM, works in Node.js, Browser, VS Code Webview, and MCP.
  */
+
+import { diagnoseBottlenecks } from "./analyzer.js";
+
+const NEXT_PNR_TIMING = /^[ \t]*(?:Info|Warning|Error):[ \t]*(?:Max frequency for clock |Max delay .+?\s*->|Critical path report for (?:clock |cross-domain path ))/im;
 
 function toNum(val) {
   if (val === null || val === undefined) return null;
@@ -24,18 +29,27 @@ function round2(n) {
   return n === null || n === undefined || !Number.isFinite(n) ? null : Math.round(n * 100) / 100;
 }
 
+function timingStatus(wns, whs) {
+  if (wns < 0 || whs < 0) return "VIOLATED";
+  return wns === null && whs === null ? "UNKNOWN" : "MET";
+}
+
 /**
  * Detect vendor format from timing report text.
  * @param {string} text
- * @returns {'quartus' | 'vivado' | 'opensta'}
+ * @returns {'quartus' | 'vivado' | 'opensta' | 'nextpnr'}
  */
 export function detectTimingFormat(text) {
-  const sample = String(text || "").slice(0, 12000);
+  const str = String(text ?? "");
+  const sample = str.slice(0, 12000);
   if (/TimeQuest Timing Analyzer|Quartus (?:II|Prime)|Slow \d+mV \d+C Model/i.test(sample)) {
     return "quartus";
   }
   if (/Vivado v\.|Design Timing Summary|Clock Pessimism Removal|SLICE_X\d+Y\d+|report_timing_summary/i.test(sample)) {
     return "vivado";
+  }
+  if (/\bnextpnr-(?:ice40|ecp5|gowin|himbaechel)\b/i.test(sample) || NEXT_PNR_TIMING.test(str)) {
+    return "nextpnr";
   }
   if (/Startpoint:|data arrival time|data required time|OpenSTA|PrimeTime/i.test(sample)) {
     return "opensta";
@@ -63,6 +77,7 @@ function extractQuartusTables(text) {
         const title = titleLine.slice(1, -1).trim();
         let j = i + 3;
         const rawRows = [];
+        const rowLines = [];
         let headers = null;
         let sawHeaderSep = false;
 
@@ -73,11 +88,8 @@ function extractQuartusTables(text) {
               .slice(1, -1)
               .split(";")
               .map((c) => c.trim());
-            if (!headers && !sawHeaderSep) {
-              rawRows.push(cells);
-            } else {
-              rawRows.push(cells);
-            }
+            rawRows.push(cells);
+            rowLines.push(j + 1);
             j++;
           } else if (/^\+[-+]+\+$/.test(cur)) {
             if (!sawHeaderSep && rawRows.length === 1) {
@@ -85,6 +97,7 @@ function extractQuartusTables(text) {
               const nextLine = j + 1 < lines.length ? lines[j + 1].trim() : "";
               if (nextLine.startsWith(";") && nextLine.endsWith(";")) {
                 headers = rawRows.pop();
+                rowLines.pop();
                 sawHeaderSep = true;
                 j++;
                 continue;
@@ -96,7 +109,7 @@ function extractQuartusTables(text) {
             break;
           }
         }
-        tables.push({ title, headers, rows: rawRows });
+        tables.push({ title, headers, rows: rawRows, rowLines });
         i = j;
         continue;
       }
@@ -266,7 +279,7 @@ function parseQuartus(text, opts = {}) {
       const cornerName = `${pathMatch[1]} Model`;
       const type = pathMatch[2].toLowerCase();
       getOrCreateCorner(cornerMap, cornerName);
-      for (const row of tbl.rows) {
+      for (const [index, row] of tbl.rows.entries()) {
         if (row.length < 8) continue;
         const slack = toNum(row[0]);
         if (slack === null) continue;
@@ -275,6 +288,7 @@ function parseQuartus(text, opts = {}) {
         const relationship = toNum(row[5]);
         paths.push({
           type,
+          line: tbl.rowLines[index],
           corner: cornerName,
           slack,
           from: row[1],
@@ -353,7 +367,7 @@ function parseQuartus(text, opts = {}) {
       .map((p) => p.to)
   );
   const failingEndpoints = failingEndpointSet.size;
-  const status = (wns !== null && wns < 0) || (whs !== null && whs < 0) ? "VIOLATED" : "MET";
+  const status = timingStatus(wns, whs);
 
   return {
     vendor: "quartus",
@@ -403,15 +417,16 @@ function parseVivado(text, opts = {}) {
   const dtsIdx = lines.findIndex((l) => /WNS\(ns\)\s+TNS\(ns\)/i.test(l));
   if (dtsIdx !== -1) {
     for (let k = dtsIdx + 1; k < Math.min(lines.length, dtsIdx + 8); k++) {
-      const m = lines[k].trim().match(/^(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(\d+)\s+(\d+)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)/);
-      if (m) {
-        wns = toNum(m[1]);
-        tns = toNum(m[2]);
-        failingEndpoints = Number(m[3]);
-        whs = toNum(m[5]);
-        ths = toNum(m[6]);
-        break;
-      }
+      const fields = lines[k].trim().split(/\s+/);
+      if (fields.length < 6 || !fields.slice(0, 6).every((field) =>
+        toNum(field) !== null || /^(?:n\/?a|--)$/i.test(field)
+      )) continue;
+      wns = toNum(fields[0]);
+      tns = toNum(fields[1]);
+      failingEndpoints = toNum(fields[2]) ?? 0;
+      whs = toNum(fields[4]);
+      ths = toNum(fields[5]);
+      break;
     }
   }
 
@@ -442,17 +457,17 @@ function parseVivado(text, opts = {}) {
 
   // Parse detailed Slack (...) path blocks
   const paths = [];
-  const blockRegex = /^Slack\s+\((MET|VIOLATED)\)\s*:\s*(-?\d+(?:\.\d+)?)\s*ns/gim;
   const starts = [];
-  let match;
-  while ((match = blockRegex.exec(str)) !== null) {
-    starts.push({ index: match.index, status: match[1].toUpperCase(), slack: toNum(match[2]) });
+  for (const [index, line] of lines.entries()) {
+    const match = line.match(/^\s*Slack\s+\((?:MET|VIOLATED)\)\s*:\s*([+-]?\d+(?:\.\d+)?)\s*ns/i);
+    if (match) starts.push({ index, slack: toNum(match[1]) });
   }
 
   for (let b = 0; b < starts.length; b++) {
     const startIdx = starts[b].index;
-    const endIdx = b + 1 < starts.length ? starts[b + 1].index : str.length;
-    const chunk = str.slice(startIdx, endIdx);
+    const endIdx = starts[b + 1]?.index ?? lines.length;
+    const chunkLines = lines.slice(startIdx, endIdx);
+    const chunk = chunkLines.join("\n");
 
     const from = (chunk.match(/Source:\s+(\S+)/)?.[1] || "unknown").trim();
     const to = (chunk.match(/Destination:\s+(\S+)/)?.[1] || "unknown").trim();
@@ -473,29 +488,29 @@ function parseVivado(text, opts = {}) {
     const routePct = dpdMatch ? toNum(dpdMatch[5]) : null;
     const levels = toNum(chunk.match(/Logic Levels:\s+(\d+)/i)?.[1]);
 
-    // Extract stages inside the data path section (between FDRE (Prop_... and FDRE .../D)
+    // Skip the launch clock table when present and stop before the capture clock table.
     const stages = [];
-    const chunkLines = chunk.split(/\r?\n/);
-    let inDataSection = false;
-    for (let li = 0; li < chunkLines.length; li++) {
+    const header = chunkLines.findIndex((line) => /Location\s+Delay type\s+Incr\(ns\)/i.test(line));
+    const separator = /^\s*-{5,}/;
+    const clockEdge = /^\s*\(?clock\s+.+\s+(?:rise|fall) edge\)?/i;
+    let dataStart = header < 0 ? 0 : header + 1;
+    while (dataStart < chunkLines.length && separator.test(chunkLines[dataStart])) dataStart++;
+    if (clockEdge.test(chunkLines[dataStart])) {
+      const launchEnd = chunkLines.findIndex((line, index) => index > dataStart && separator.test(line));
+      dataStart = launchEnd < 0 ? chunkLines.length : launchEnd + 1;
+    }
+    for (let li = dataStart; li < chunkLines.length; li++) {
       const cl = chunkLines[li];
-      if (/Prop_fdre_C_Q|Prop_dsp|Prop_ramb|Prop_ibuf/i.test(cl) && !inDataSection) {
-        // Start capturing at first data path launch cell if after second dashed line
-        inDataSection = true;
-      }
-      if (inDataSection && /clock\s+.*\s+rise edge|required time/i.test(cl)) {
-        inDataSection = false;
-      }
-      if (!inDataSection) continue;
+      if (clockEdge.test(cl) || /^\s*(?:data )?(?:required|arrival) time\b/i.test(cl) || (stages.length && separator.test(cl))) break;
 
       // Single-line net stage: net (fo=9, routed) 1.148 6.708 net_name
-      const netM = cl.match(/net\s+\(fo=(\d+),\s*([^)]+)\)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(\S+)/);
+      const netM = cl.match(/^\s*(?:(\S+)\s+)?net\s+\(fo=(\d+)(?:,[^)]*)?\)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(\S+)/);
       if (netM) {
         stages.push({
           kind: "net",
-          location: "",
-          cell: `net (fo=${netM[1]})`,
-          fanout: Number(netM[1]),
+          location: netM[1] ?? "",
+          cell: `net (fo=${netM[2]})`,
+          fanout: Number(netM[2]),
           incrNs: toNum(netM[3]),
           pathNs: toNum(netM[4]),
           resource: netM[5],
@@ -539,6 +554,7 @@ function parseVivado(text, opts = {}) {
 
     paths.push({
       type,
+      line: startIdx + 1,
       corner,
       slack: starts[b].slack,
       from,
@@ -571,7 +587,7 @@ function parseVivado(text, opts = {}) {
       ? round2(1000 / (primaryPeriod - wns))
       : null;
 
-  const status = (wns !== null && wns < 0) || (whs !== null && whs < 0) ? "VIOLATED" : "MET";
+  const status = timingStatus(wns, whs);
 
   return {
     vendor: "vivado",
@@ -635,16 +651,16 @@ function parseOpenSTA(text, opts = {}) {
 
   const paths = [];
   const startMatches = [];
-  const spRegex = /^Startpoint:\s+(\S+)/gim;
-  let m;
-  while ((m = spRegex.exec(str)) !== null) {
-    startMatches.push({ index: m.index, from: m[1] });
+  const lines = str.split(/\r?\n/);
+  for (const [index, line] of lines.entries()) {
+    const m = line.match(/^\s*Startpoint:\s+(\S+)/i);
+    if (m) startMatches.push({ index, from: m[1] });
   }
 
   for (let i = 0; i < startMatches.length; i++) {
     const startIdx = startMatches[i].index;
-    const endIdx = i + 1 < startMatches.length ? startMatches[i + 1].index : str.length;
-    const chunk = str.slice(startIdx, endIdx);
+    const endIdx = startMatches[i + 1]?.index ?? lines.length;
+    const chunk = lines.slice(startIdx, endIdx).join("\n");
 
     const from = startMatches[i].from;
     const to = (chunk.match(/^Endpoint:\s+(\S+)/im)?.[1] || "unknown").trim();
@@ -652,7 +668,7 @@ function parseOpenSTA(text, opts = {}) {
     const pathTypeRaw = (chunk.match(/^Path Type:\s+(\S+)/im)?.[1] || "max").trim().toLowerCase();
     const type = pathTypeRaw === "min" ? "hold" : "setup";
 
-    const slackMatch = chunk.match(/^\s*(-?\d+(?:\.\d+)?)\s+slack\s+\((MET|VIOLATED)\)/im);
+    const slackMatch = chunk.match(/^[ \t]*(-?\d+(?:\.\d+)?)[ \t]+slack[ \t]+\((MET|VIOLATED)\)/im);
     const slack = slackMatch ? toNum(slackMatch[1]) : null;
     const arrivalMatch = chunk.match(/^\s*(-?\d+(?:\.\d+)?)\s+data arrival time/im);
     const arrivalTime = arrivalMatch ? toNum(arrivalMatch[1]) : null;
@@ -714,6 +730,7 @@ function parseOpenSTA(text, opts = {}) {
     if (slack !== null) {
       paths.push({
         type,
+        line: startIdx + chunk.slice(0, slackMatch.index).split("\n").length,
         corner: device,
         slack,
         from,
@@ -748,7 +765,7 @@ function parseOpenSTA(text, opts = {}) {
       ? round2(1000 / (primaryPeriod - wns))
       : null;
 
-  const status = (wns !== null && wns < 0) || (whs !== null && whs < 0) ? "VIOLATED" : "MET";
+  const status = timingStatus(wns, whs);
 
   return {
     vendor: "opensta",
@@ -787,16 +804,180 @@ function parseOpenSTA(text, opts = {}) {
   };
 }
 
+function parseNextpnr(text, opts) {
+  const frequencies = new Map();
+  const maxDelays = new Map();
+  const reportedPaths = new Map();
+  const lines = text.split(/\r?\n/);
+  let currentPath = null;
+
+  for (const [index, line] of lines.entries()) {
+    const entry = line.match(/^\s*(?:Info|Warning|Error):\s*(.*)/i)?.[1];
+    if (!entry) continue;
+    const freq = entry.match(/^Max frequency for clock '(.+)':\s+(\d+(?:\.\d+)?)\s+MHz(?:\s+\((PASS|FAIL) at (\d+(?:\.\d+)?)\s+MHz\))?/i);
+    if (freq) {
+      // nextpnr prints estimates during placement and final timing after routing.
+      const [, name, achieved, verdict, target] = freq;
+      frequencies.set(name, {
+        name,
+        fmaxMhz: toNum(achieved),
+        freqMhz: toNum(target),
+        verdict: verdict?.toUpperCase(),
+        line: index + 1,
+      });
+      currentPath = null;
+      continue;
+    }
+
+    const delay = entry.match(/^Max delay\s+(.+?)\s*->\s*(.+):\s+(\d+(?:\.\d+)?)\s+ns\b/i);
+    if (delay) {
+      const [, from, to, ns] = delay;
+      const endpoints = [from, to].map((domain) => domain.replace(/^'|'$/g, ""));
+      maxDelays.set(endpoints.join(" -> "), { from: endpoints[0], to: endpoints[1], delayNs: toNum(ns), line: index + 1 });
+      currentPath = null;
+      continue;
+    }
+
+    const sameClock = entry.match(/^Critical path report for clock '(.+)' \((posedge|negedge) -> (posedge|negedge)\):/i);
+    const crossDomain = entry.match(/^Critical path report for cross-domain path '(.+?)' -> '(.+)':/i);
+    if (sameClock || crossDomain) {
+      const domains = sameClock
+        ? [`${sameClock[2]} ${sameClock[1]}`, `${sameClock[3]} ${sameClock[1]}`]
+        : crossDomain.slice(1);
+      currentPath = {
+        type: sameClock ? "setup" : "cross-domain",
+        clock: sameClock?.[1] ?? null,
+        periodFraction: sameClock && sameClock[2] !== sameClock[3] ? 0.5 : 1,
+        domains,
+        line: index + 1,
+        stages: [],
+        logicDelay: null,
+        routeDelay: null,
+      };
+      reportedPaths.set(sameClock ? currentPath.clock : domains.join(" -> "), currentPath);
+      continue;
+    }
+    if (!currentPath) continue;
+    const totals = entry.match(/^(\d+(?:\.\d+)?)\s+ns logic,\s*(\d+(?:\.\d+)?)\s+ns routing/i);
+    if (totals) {
+      currentPath.logicDelay = toNum(totals[1]);
+      currentPath.routeDelay = toNum(totals[2]);
+      currentPath = null;
+      continue;
+    }
+    const stage = entry.match(/^(clk-to-q|logic|routing|setup|source)\s+([+-]?\d+(?:\.\d+)?)\s+([+-]?\d+(?:\.\d+)?)\s+(?:Source|Net|Sink)\s+(\S+)(?:\s+(.*))?/i);
+    if (stage) {
+      const [, delayType, incr, total, resource, location] = stage;
+      const isRouting = delayType === "routing";
+      currentPath.stages.push({
+        kind: isRouting ? "net" : "cell",
+        cell: delayType,
+        delayType,
+        location: location ?? "",
+        resource,
+        fanout: null,
+        incrNs: toNum(incr),
+        pathNs: toNum(total),
+      });
+    } else {
+      const sink = entry.match(/^Sink\s+(\S+)/i);
+      const last = currentPath.stages.at(-1);
+      if (sink && last?.kind === "net") last.sink = sink[1];
+    }
+  }
+
+  const corner = "Post-route";
+  const clocks = Array.from(frequencies.values(), (measurement) => {
+    const fraction = reportedPaths.get(measurement.name)?.periodFraction ?? 1;
+    const { fmaxMhz, freqMhz } = measurement;
+    const period = freqMhz > 0 ? 1000 / freqMhz : null;
+    const achievedPeriod = fmaxMhz > 0 ? 1000 / fmaxMhz : null;
+    return {
+      ...measurement,
+      type: "Base",
+      periodNs: round3(period),
+      rise: 0,
+      fall: period === null ? null : round3(period / 2),
+      wns: period === null || achievedPeriod === null ? null : round3(fraction * (period - achievedPeriod)),
+    };
+  });
+  const clocksByName = new Map(clocks.map((clock) => [clock.name, clock]));
+  const paths = Array.from(reportedPaths.values()).filter((path) => path.stages.length > 0).map((path) => {
+    const { stages, domains, type, line } = path;
+    const clock = clocksByName.get(path.clock);
+    const last = stages.at(-1);
+    const dataDelay = last.pathNs;
+    const logicDelay = path.logicDelay ?? round3(stages.reduce((sum, stage) => sum + (stage.kind === "cell" ? stage.incrNs : 0), 0));
+    const routeDelay = path.routeDelay ?? round3(stages.reduce((sum, stage) => sum + (stage.kind === "net" ? stage.incrNs : 0), 0));
+    return {
+      type, corner, line, stages, dataDelay, logicDelay, routeDelay,
+      slack: clock?.wns ?? null,
+      from: stages[0].resource,
+      to: last.sink ?? last.resource,
+      launchClock: domains[0].replace(/^(?:pos|neg)edge /, ""),
+      latchClock: domains[1].replace(/^(?:pos|neg)edge /, ""),
+      relationship: clock?.periodNs == null ? null : round3(clock.periodNs * path.periodFraction),
+      clockSkew: null,
+      logicPct: dataDelay > 0 ? round2(100 * logicDelay / dataDelay) : null,
+      routePct: dataDelay > 0 ? round2(100 * routeDelay / dataDelay) : null,
+      levels: stages.filter((stage) => stage.delayType === "logic").length,
+    };
+  });
+  const constrainedClocks = clocks.filter((clock) => clock.wns !== null);
+  const worstClock = constrainedClocks.reduce((worst, clock) => (!worst || clock.wns < worst.wns ? clock : worst), null);
+  const wns = worstClock?.wns ?? null;
+  const fmaxMhz = clocks.reduce((minimum, clock) => minimum === null ? clock.fmaxMhz : Math.min(minimum, clock.fmaxMhz), null);
+  const status = clocks.some((clock) => clock.verdict === "FAIL") ? "VIOLATED" : timingStatus(wns, null);
+  const summary = {
+    wns, tns: null, whs: null, ths: null, fmaxMhz, restrictedFmaxMhz: fmaxMhz, status,
+    failingEndpoints: new Set(paths.filter((path) => path.type === "setup" && path.slack < 0).map((path) => path.to)).size,
+  };
+  const criticalSetup = paths.filter((path) => path.type === "setup").reduce((worst, path) => {
+    if (!worst) return path;
+    if (path.slack !== null) return worst.slack === null || path.slack < worst.slack ? path : worst;
+    return worst.slack === null && path.dataDelay > worst.dataDelay ? path : worst;
+  }, null);
+  const criticalPath = criticalSetup ?? paths.reduce((worst, path) => (!worst || path.dataDelay > worst.dataDelay ? path : worst), null);
+  const toolVersion = text.match(/\bnextpnr-(?:ice40|ecp5|gowin|himbaechel)\b[^\r\n]*/i)?.[0] ?? "nextpnr";
+  const report = {
+    vendor: "nextpnr",
+    vendorLabel: "nextpnr",
+    tool: "nextpnr",
+    toolVersion,
+    designName: opts.fileName?.replace(/\.rpt$/i, "") ?? "nextpnr_design",
+    device: "Unknown",
+    devicePart: "Unknown",
+    deviceFamily: null,
+    corners: clocks.length ? [{ name: corner, ...summary, mpwSlack: null, clockMetrics: clocks.map((clock) => ({
+      clock: clock.name, fmaxMhz: clock.fmaxMhz, restrictedFmaxMhz: clock.fmaxMhz,
+    })) }] : [],
+    clocks,
+    paths,
+    summary,
+    unconstrainedPaths: { total: 0 },
+    fmaxMHz: fmaxMhz,
+    targetMHz: worstClock?.freqMhz ?? null,
+    wnsNs: wns,
+    status,
+    criticalPath,
+    stages: criticalPath?.stages ?? [],
+    maxDelays: Array.from(maxDelays.values()),
+  };
+  return { ...report, diagnostics: diagnoseBottlenecks(report) };
+}
+
 /**
  * Parse any supported STA timing report into the unified TimingLens schema.
  * @param {string} text
- * @param {{ fileName?: string, format?: 'quartus'|'vivado'|'opensta' }} [opts]
+ * @param {{ fileName?: string, sourcePath?: string, format?: 'quartus'|'vivado'|'opensta'|'nextpnr' }} [opts]
  */
 export function parseTimingReport(text, opts = {}) {
-  const format = opts.format || detectTimingFormat(text);
-  if (format === "quartus") return parseQuartus(text, opts);
-  if (format === "vivado") return parseVivado(text, opts);
-  return parseOpenSTA(text, opts);
+  const str = String(text ?? "");
+  const { format = detectTimingFormat(str), fileName, sourcePath = fileName } = opts ?? {};
+  const parsers = { quartus: parseQuartus, vivado: parseVivado, opensta: parseOpenSTA, nextpnr: parseNextpnr };
+  const parse = Object.hasOwn(parsers, format) ? parsers[format] : parseOpenSTA;
+  const report = parse(str, { fileName: typeof fileName === "string" ? fileName : undefined });
+  return { ...report, sourcePath };
 }
 
 export default {

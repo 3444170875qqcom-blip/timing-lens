@@ -18,15 +18,15 @@ function escapeXml(s) {
  * into hex, bin, or dec representation.
  */
 export function formatVcdValue(raw, width = 1, radix = "hex") {
-  if (raw === null || raw === undefined) return "x";
-  const val = String(raw).toLowerCase();
+  const val = String(raw ?? "x").toLowerCase();
   if (width <= 1) return val;
+  if (!/^[01xz]+$/.test(val)) return val; // Real-valued changes are already numeric text.
 
   const padded = val.padStart(width, val[0] === "x" || val[0] === "z" ? val[0] : "0");
   if (radix === "bin") return `0b${padded}`;
   if (/[xz]/.test(padded)) {
     // Mixed X/Z hex formatting per nibble
-    if (radix === "dec") return "X";
+    if (radix === "dec") return /^z+$/.test(padded) ? "Z" : "X";
     const padLen = Math.ceil(padded.length / 4) * 4;
     const p4 = padded.padStart(padLen, padded[0] === "x" || padded[0] === "z" ? padded[0] : "0");
     let hex = "";
@@ -39,14 +39,10 @@ export function formatVcdValue(raw, width = 1, radix = "hex") {
     return `0x${hex}`;
   }
 
-  try {
-    const big = BigInt(`0b${padded}`);
-    if (radix === "dec") return big.toString(10);
-    const hexDigits = Math.max(1, Math.ceil(width / 4));
-    return `0x${big.toString(16).toUpperCase().padStart(hexDigits, "0")}`;
-  } catch {
-    return padded;
-  }
+  const big = BigInt(`0b${padded}`);
+  if (radix === "dec") return big.toString(10);
+  const hexDigits = Math.max(1, Math.ceil(width / 4));
+  return `0x${big.toString(16).toUpperCase().padStart(hexDigits, "0")}`;
 }
 
 /**
@@ -60,7 +56,6 @@ export function parseVcd(text) {
   let timescale = "1ns";
   const scopeStack = [];
   const signals = [];
-  const idToSignals = new Map();
   const transitionsById = new Map();
 
   // Split header vs value change section at $enddefinitions $end
@@ -69,7 +64,7 @@ export function parseVcd(text) {
   const bodyPart = endDefMatch ? src.slice(endDefMatch.index + endDefMatch[0].length) : "";
 
   // Parse header commands
-  const cmdRegex = /\$(date|version|timescale|scope|upscope|var|comment)\b([\s\S]*?)\$end/gi;
+  const cmdRegex = /\$(date|version|timescale|scope|upscope|var|comment)\b([\s\S]*?)\s+\$end(?=\s|$)/gi;
   let m;
   while ((m = cmdRegex.exec(headerPart)) !== null) {
     const cmd = m[1].toLowerCase();
@@ -82,16 +77,15 @@ export function parseVcd(text) {
       timescale = payload.replace(/\s+/g, "");
     } else if (cmd === "scope") {
       const parts = payload.split(/\s+/);
-      const scopeName = parts[1] || parts[0] || "top";
-      scopeStack.push(scopeName);
+      if (parts.length === 2) scopeStack.push(parts[1]);
     } else if (cmd === "upscope") {
       scopeStack.pop();
     } else if (cmd === "var") {
       // $var <type> <size> <id> <reference> [bit_select] $end
       const parts = payload.split(/\s+/);
-      if (parts.length >= 4) {
+      const width = Number(parts[1]);
+      if (parts.length >= 4 && Number.isSafeInteger(width) && width > 0) {
         const type = parts[0];
-        const width = Number(parts[1]) || 1;
         const id = parts[2];
         const name = parts[3];
         const bitRange = parts[4] || "";
@@ -106,8 +100,6 @@ export function parseVcd(text) {
           transitions: [],
         };
         signals.push(sig);
-        if (!idToSignals.has(id)) idToSignals.set(id, []);
-        idToSignals.get(id).push(sig);
         if (!transitionsById.has(id)) transitionsById.set(id, []);
       }
     }
@@ -118,63 +110,60 @@ export function parseVcd(text) {
   let minTime = null;
   let maxTime = 0;
   const timestampsSet = new Set([0]);
-  const lines = bodyPart.split(/\r?\n/);
+  let skipCommand = false;
+  let pendingVector = null;
 
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line) continue;
-    if (line.startsWith("$dumpvars") || line.startsWith("$end") || line.startsWith("$comment") || line.startsWith("$dump")) {
+  // VCD value changes are whitespace-delimited tokens. Dump blocks can share a line.
+  for (const [token] of bodyPart.matchAll(/\S+/g)) {
+    if (skipCommand) {
+      if (token === "$end") skipCommand = false;
       continue;
     }
-    if (line.startsWith("#")) {
-      const t = Number(line.slice(1).trim());
-      if (Number.isFinite(t)) {
+
+    let id;
+    let value;
+    if (pendingVector !== null && transitionsById.has(token)) {
+      id = token;
+      value = pendingVector;
+      pendingVector = null;
+    } else {
+      if (pendingVector !== null) {
+        pendingVector = null;
+        if (!token.startsWith("#") && !token.startsWith("$")) continue;
+      }
+      if (token.startsWith("$")) {
+        skipCommand = !/^\$(?:dumpvars|dumpall|dumpon|dumpoff|end)$/.test(token);
+        continue;
+      }
+      if (/^#\d+$/.test(token)) {
+        const t = Number(token.slice(1));
+        if (!Number.isSafeInteger(t) || t < currentTime) continue;
         currentTime = t;
-        if (minTime === null || t < minTime) minTime = t;
-        if (t > maxTime) maxTime = t;
+        if (minTime === null) minTime = t;
+        maxTime = t;
         timestampsSet.add(t);
+        continue;
       }
-      continue;
+      if (/^b[01xz]+$/i.test(token) || /^r[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(token)) {
+        pendingVector = token.slice(1).toLowerCase();
+        continue;
+      }
+      if (!/^[01xz]\S+$/i.test(token)) continue;
+      id = token.slice(1);
+      value = token[0].toLowerCase();
     }
 
-    // Vector value change: b1010 !  or  r3.14 !
-    if (/^[bBrR]/.test(line)) {
-      const sp = line.search(/\s+/);
-      if (sp > 1) {
-        const val = line.slice(1, sp).trim();
-        const id = line.slice(sp).trim();
-        const arr = transitionsById.get(id);
-        if (arr) {
-          if (arr.length && arr[arr.length - 1].time === currentTime) {
-            arr[arr.length - 1].value = val;
-          } else {
-            arr.push({ time: currentTime, value: val });
-          }
-          if (minTime === null) minTime = currentTime;
-        }
-      }
-      continue;
-    }
-
-    // Scalar value change: 0! / 1! / x! / z!
-    if (/^[01xXzZ]/.test(line) && line.length >= 2) {
-      const val = line[0].toLowerCase();
-      const id = line.slice(1).trim();
-      const arr = transitionsById.get(id);
-      if (arr) {
-        if (arr.length && arr[arr.length - 1].time === currentTime) {
-          arr[arr.length - 1].value = val;
-        } else {
-          arr.push({ time: currentTime, value: val });
-        }
-        if (minTime === null) minTime = currentTime;
-      }
-    }
+    const changes = transitionsById.get(id);
+    if (!changes) continue;
+    const last = changes.at(-1);
+    if (last?.time === currentTime) last.value = value;
+    else changes.push({ time: currentTime, value });
+    if (minTime === null) minTime = currentTime;
   }
 
   // Attach shared transition arrays to each signal
   for (const sig of signals) {
-    sig.transitions = transitionsById.get(sig.id) || [];
+    sig.transitions = transitionsById.get(sig.id);
   }
 
   const timestamps = Array.from(timestampsSet).sort((a, b) => a - b);

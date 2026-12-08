@@ -49,11 +49,75 @@ function extractFlagValue(cmd, flag) {
   return (m[1] ?? m[2] ?? m[3] ?? "").trim();
 }
 
+// Preserve Tcl lists and clock collections as individual arguments without evaluating Tcl.
+const SDC_WORD = /\[(?:\{[^}]*\}|"[^"]*"|[^\]])*\]|\{[^}]*\}|"[^"]*"|\S+/g;
+
+function resolveClockList(word, names, requireCollection = false) {
+  const collection = word?.match(/^\[get_clocks\s+(?:-quiet\s+)?(.+)\]$/);
+  if (!collection && (requireCollection || !word || word.startsWith("["))) return [];
+  const list = (collection?.[1] ?? word).replace(/^\{(.*)\}$|^"(.*)"$/, "$1$2");
+  if (/[$\\]/.test(list)) return [];
+  const selected = new Set();
+  for (const value of list.trim().split(/\s+/)) {
+    if (names.has(value)) {
+      selected.add(value);
+    } else if (/[*?]/.test(value)) {
+      const pattern = value.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".");
+      const glob = new RegExp(`^${pattern}$`);
+      for (const name of names) if (glob.test(name)) selected.add(name);
+    }
+  }
+  return [...selected];
+}
+
+function findUncoveredClockPair(clocks, clockGroups, falsePaths) {
+  const names = new Set(clocks.map((clock) => clock.name));
+  const covered = new Map([...names].map((name) => [name, new Set()]));
+
+  for (const group of clockGroups) {
+    if (!group.asynchronous) continue;
+    const words = group.raw.match(SDC_WORD);
+    const lists = words.flatMap((word, index) => word === "-group" ? [resolveClockList(words[index + 1], names)] : []);
+    if (lists.length === 1 && lists[0].length) {
+      lists.push([...names].filter((name) => !lists[0].includes(name)));
+    }
+    const members = lists.flat();
+    if (new Set(members).size !== members.length) continue; // Groups must be disjoint.
+    for (const [index, sources] of lists.entries()) {
+      const destinations = lists.filter((_, other) => other !== index).flat();
+      for (const name of sources) for (const to of destinations) covered.get(name).add(to);
+    }
+  }
+
+  for (const { raw } of falsePaths) {
+    const words = raw.match(SDC_WORD);
+    if (words.some((word) => /^-(?:setup|hold|(?:rise_|fall_)?through|rise|fall)$/.test(word))) continue;
+    const from = words.indexOf("-from");
+    const to = words.indexOf("-to");
+    if (from < 0 || to < 0) continue;
+    const destinations = resolveClockList(words[to + 1], names, true);
+    for (const name of resolveClockList(words[from + 1], names, true)) {
+      for (const destination of destinations) {
+        // The exception itself is directional. A constraints-only lint can check
+        // declared intent for the pair, but cannot infer a reverse crossing.
+        covered.get(name).add(destination);
+        covered.get(destination).add(name);
+      }
+    }
+  }
+
+  for (const [from, destinations] of covered) {
+    for (const to of names) if (from !== to && !destinations.has(to)) return [from, to];
+  }
+  return null;
+}
+
 /**
  * Parse and lint SDC / XDC constraints.
  * @param {string} text
+ * @param {{fileName?: string, sourcePath?: string}} [opts]
  */
-export function lintSdc(text) {
+export function lintSdc(text, { fileName, sourcePath = fileName } = {}) {
   const statements = preprocessSdcLines(text);
   const clocks = [];
   const generatedClocks = [];
@@ -70,7 +134,8 @@ export function lintSdc(text) {
     const cmdName = s.split(/\s+/)[0];
 
     if (cmdName === "create_clock") {
-      const period = Number(extractFlagValue(s, "-period"));
+      const periodText = extractFlagValue(s, "-period");
+      const period = periodText === null ? NaN : Number(periodText);
       const name = extractFlagValue(s, "-name") || (s.match(/\[get_(?:ports|pins|nets)\s+\{?([^\}\]]+)\}?\]/)?.[1] || `clk_${clocks.length}`).trim();
       const waveform = extractFlagValue(s, "-waveform");
       const freqMhz = Number.isFinite(period) && period > 0 ? round2(1000 / period) : null;
@@ -114,12 +179,12 @@ export function lintSdc(text) {
       const delayMatch = s.match(/(?:-max|-min|-clock\s+\S+)\s+(-?\d+(?:\.\d+)?)\s+\[/);
       outputDelays.push({ line: stmt.line, clock, delayNs: delayMatch ? Number(delayMatch[1]) : null, raw: s });
     } else if (cmdName === "set_clock_groups") {
-      const asyncFlag = /-asynchronous|-exclusive|-physically_exclusive|-logically_exclusive/.test(s);
+      const asyncFlag = /(?:^|\s)-(?:asynchronous|exclusive|physically_exclusive|logically_exclusive)(?=\s|$)/.test(s);
       clockGroups.push({ line: stmt.line, asynchronous: asyncFlag, raw: s });
     } else if (cmdName === "set_false_path") {
       falsePaths.push({ line: stmt.line, raw: s });
       // Detect dangerous wildcard or overly broad false paths
-      if (/\*\s*[\}\]]|\[all_inputs\]|\[all_outputs\]|\[all_registers\]|\[all_clocks\]/.test(s)) {
+      if (/\*(?=\s|$|[}"\]])|\[all_(?:inputs|outputs|registers|clocks)\]/.test(s)) {
         diagnostics.push({
           severity: "warn",
           code: "SDC005",
@@ -186,12 +251,13 @@ export function lintSdc(text) {
     });
   }
 
-  if (clocks.length >= 2 && clockGroups.length === 0) {
+  const uncovered = clocks.length >= 2 ? findUncoveredClockPair(clocks, clockGroups, falsePaths) : null;
+  if (uncovered) {
     diagnostics.push({
       severity: "warn",
       code: "SDC009",
       line: clocks[1].line,
-      message: `Detected ${clocks.length} primary clocks (${clocks.map((c) => c.name).join(", ")}) without set_clock_groups.`,
+      message: `Clock pair '${uncovered[0]}' and '${uncovered[1]}' has no clock-group separation or clock-to-clock false path.`,
       recommendation: "Declare asynchronous clock domains with set_clock_groups -asynchronous or constrain CDC paths with set_max_delay -datapath_only.",
     });
   }
@@ -214,6 +280,7 @@ export function lintSdc(text) {
   const infoCount = diagnostics.filter((d) => d.severity === "info").length;
 
   return {
+    sourcePath,
     statementCount: statements.length,
     clocks,
     generatedClocks,

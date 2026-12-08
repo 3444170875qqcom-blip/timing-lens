@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
  * TimingLens v0.5.0 — Zero-Dependency Stdio JSON-RPC 2.0 MCP Server
- * Exposes 4 local tools for Claude Code, Cursor, Windsurf, Antigravity, and Codex:
+ * Exposes local tools for Claude Code, Cursor, Windsurf, Antigravity, and Codex:
  *   1. analyze_timing_report
  *   2. diff_timing_reports
  *   3. inspect_vcd
  *   4. lint_sdc
+ *   5. timinglens_export_sarif
  *
  * Supports both newline-delimited JSON-RPC (MCP 2024-11-05+) and Content-Length framing.
  */
@@ -15,7 +16,7 @@ import path from "node:path";
 import { parseTimingReport } from "../src/lib/sta_parser.js";
 import { parseVcd, getVcdSnapshotAt, renderVcdSvg } from "../src/lib/vcd_parser.js";
 import { lintSdc } from "../src/lib/sdc_lint.js";
-import { diffReports, exportJsonSummary, exportMarkdownReport } from "../src/lib/analyzer.js";
+import { diffReports, exportJsonSummary, exportMarkdownReport, exportSarif } from "../src/lib/analyzer.js";
 
 const SERVER_INFO = {
   name: "timinglens-mcp",
@@ -26,7 +27,7 @@ const TOOLS = [
   {
     name: "analyze_timing_report",
     description:
-      "Parse a Quartus TimeQuest (.sta.rpt), Vivado (report_timing_summary / report_timing), or OpenSTA / PrimeTime report locally and return WNS, TNS, WHS, Fmax, multi-corner metrics, critical paths, and RTL closure diagnostics.",
+      "Parse a Quartus TimeQuest (.sta.rpt), Vivado, OpenSTA / PrimeTime, or nextpnr report locally and return slack, Fmax, clocks, critical paths, and timing diagnostics.",
     inputSchema: {
       type: "object",
       properties: {
@@ -77,15 +78,29 @@ const TOOLS = [
       },
     },
   },
+  {
+    name: "timinglens_export_sarif",
+    description: "Return SARIF 2.1.0 for a local timing report, SDC/XDC constraints, or both.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        report_path: { type: "string", description: "Path to a timing report." },
+        report_content: { type: "string", description: "Inline timing report text." },
+        sdc_path: { type: "string", description: "Path to an SDC/XDC file." },
+        sdc_content: { type: "string", description: "Inline SDC/XDC constraints." },
+      },
+      anyOf: ["report_path", "report_content", "sdc_path", "sdc_content"].map((key) => ({ required: [key] })),
+    },
+  },
 ];
 
 function loadText(filePath, content, label) {
-  if (typeof content === "string" && content.length > 0) {
-    return { text: content, fileName: label || "inline.txt" };
+  if (typeof content === "string") {
+    return { text: content, fileName: label };
   }
   if (typeof filePath === "string" && filePath.length > 0) {
     const abs = path.resolve(filePath);
-    return { text: fs.readFileSync(abs, "utf8"), fileName: path.basename(abs) };
+    return { text: fs.readFileSync(abs, "utf8"), fileName: path.basename(abs), sourcePath: path.relative(process.cwd(), abs) };
   }
   throw new Error(`Missing required '${label || "path"}' or 'content' parameter.`);
 }
@@ -147,6 +162,21 @@ function handleToolCall(name, args = {}) {
     return {
       content: [{ type: "text", text: JSON.stringify(lint, null, 2) }],
     };
+  }
+
+  if (name === "timinglens_export_sarif") {
+    let report = null;
+    let lint = null;
+    if (args.report_path !== undefined || args.report_content !== undefined) {
+      const { text, fileName, sourcePath } = loadText(args.report_path, args.report_content, "timing-report.rpt");
+      report = parseTimingReport(text, { fileName, sourcePath });
+    }
+    if (args.sdc_path !== undefined || args.sdc_content !== undefined) {
+      const { text, fileName, sourcePath } = loadText(args.sdc_path, args.sdc_content, "constraints.sdc");
+      lint = lintSdc(text, { fileName, sourcePath });
+    }
+    if (!report && !lint) throw new Error("Supply a timing report or SDC/XDC constraints.");
+    return { content: [{ type: "text", text: JSON.stringify(exportSarif(report, lint), null, 2) }] };
   }
 
   throw new Error(`Unknown tool: ${name}`);

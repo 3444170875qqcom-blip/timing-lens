@@ -14,14 +14,15 @@
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { detectTimingFormat, parseTimingReport } from "../src/lib/sta_parser.js";
-import { parseVcd, getVcdSnapshotAt, renderVcdSvg } from "../src/lib/vcd_parser.js";
+import { parseVcd, getVcdSnapshotAt, renderVcdSvg, formatVcdValue } from "../src/lib/vcd_parser.js";
 import { lintSdc } from "../src/lib/sdc_lint.js";
-import { diffReports, diagnoseBottlenecks, exportCriticalPathSvg, exportMarkdownReport } from "../src/lib/analyzer.js";
+import { diffReports, diagnoseBottlenecks, exportCriticalPathSvg, exportMarkdownReport, exportSarif } from "../src/lib/analyzer.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -234,13 +235,303 @@ test("MCP stdio JSON-RPC 2.0 handshake (initialize + tools/list + tools/call ana
   const lines = run.stdout.trim().split(/\r?\n/).map((l) => JSON.parse(l));
   assert.equal(lines.length, 4);
   assert.equal(lines[0].result.serverInfo.name, "timinglens-mcp");
-  assert.equal(lines[1].result.tools.length, 4);
+  const names = lines[1].result.tools.map((tool) => tool.name);
+  for (const name of ["analyze_timing_report", "diff_timing_reports", "inspect_vcd", "lint_sdc", "timinglens_export_sarif"]) {
+    assert.ok(names.includes(name), name);
+  }
   const analyzed = JSON.parse(lines[2].result.content[0].text);
   assert.equal(analyzed.summary.fmaxMhz, 79.09);
   assert.equal(analyzed.summary.wns, -2.644);
   const diffed = JSON.parse(lines[3].result.content[0].text);
   assert.equal(diffed.verdict, "IMPROVED");
   assert.equal(diffed.deltaFmaxMhz, 46.1);
+});
+
+const ultrascale = `| Tool Version : Vivado v.2024.2
+| Design : carry_pipe
+| Device : xcvu9p-flga2104
+    WNS(ns) TNS(ns) TNS Failing Endpoints TNS Total Endpoints WHS(ns) THS(ns)
+    ------- ------- --------------------- ------------------- ------- -------
+     -0.321  -0.321                     1                  64  -0.047  -0.047
+
+  Slack (VIOLATED) : -0.321ns (required time - arrival time)
+    Source:      pipe/launch_reg/C
+    Destination: pipe/capture_reg/D
+    Path Group: core_clk
+    Path Type: Setup (Max at Slow Process Corner)
+    Requirement: 3.000ns
+    Data Path Delay: 3.210ns (logic 0.531ns (16.5%) route 2.679ns (83.5%))
+    Logic Levels: 2 (CARRY8=1 LUT6=1)
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+    -------------------------------------------------------------------
+                         (clock core_clk fall edge)
+    SLICE_X10Y33         FDRE                                      f pipe/launch_reg/C
+    -------------------------------------------------------------------
+    SLICE_X10Y33         FDRE (Prop_FDRE_C_Q)       0.081     0.081 f pipe/launch_reg/Q
+                         net (fo=3, routed)        0.392     0.473   pipe/seed
+    SLICE_X11Y34         CARRY8 (Prop_CARRY8_CI_CO[7])
+                                                   0.326     0.799 r pipe/carry/CO[7]
+                         net (fo=1, routed)        2.287     3.086   pipe/carry_hi
+    SLR Crossing         SLR0 -> SLR1
+    SLICE_X12Y128        LUT6 (Prop_LUT6_I2_O)      0.124     3.210 r pipe/check/O
+    SLICE_X12Y128        FDRE                                      r pipe/capture_reg/D
+    -------------------------------------------------------------------
+                         (clock core_clk fall edge)
+    SLICE_X12Y128        FDRE (Hold_FDRE_C_D)       0.052     0.052 r pipe/capture_reg/D
+                         required time                      2.889
+
+  Slack (VIOLATED) : -0.047ns (arrival time - required time)
+    Source:      pipe/launch_reg/C
+    Destination: pipe/short_reg/D
+    Path Group: core_clk
+    Path Type: Hold (Min at Fast Process Corner)
+    Data Path Delay: 0.041ns
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+    -------------------------------------------------------------------
+    SLICE_X10Y33         FDRE (Prop_FDRE_C_Q)       0.031     0.031 r pipe/launch_reg/Q
+                         net (fo=1, routed)        0.010     0.041   pipe/short
+                         required time                      0.088
+`;
+
+test("Vivado UltraScale+ parses indented setup and hold paths across SLRs", () => {
+  const report = parseTimingReport(ultrascale, { fileName: "ultrascale timing.rpt" });
+  assert.equal(report.vendor, "vivado");
+  assert.equal(report.devicePart, "xcvu9p-flga2104");
+  assert.deepEqual([report.summary.wns, report.summary.whs, report.summary.status], [-0.321, -0.047, "VIOLATED"]);
+  const [setup, hold] = report.paths;
+  assert.deepEqual(setup.stages.map((stage) => stage.cell), ["FDRE", "net (fo=3)", "CARRY8", "net (fo=1)", "LUT6"]);
+  assert.equal(setup.stages[2].incrNs, 0.326);
+  assert.deepEqual([hold.type, hold.slack, hold.dataDelay, hold.stages.length], ["hold", -0.047, 0.041, 2]);
+});
+
+test("Vivado missing setup columns preserve negative hold WNS and hold-only status", () => {
+  const report = parseTimingReport(ultrascale.split("  Slack")[0].replace("-0.321  -0.321                     1                  64", "    NA      NA                    NA                  NA"));
+  assert.deepEqual([report.summary.wns, report.summary.whs, report.summary.status], [null, -0.047, "VIOLATED"]);
+});
+
+test("nextpnr ECP5 PicoRV32 uses final fmax, setup slack and cell/routing stages", () => {
+  const fileName = "nextpnr_ecp5_picorv32.rpt";
+  const text = readSample(fileName);
+  assert.equal(detectTimingFormat(text), "nextpnr");
+  const report = parseTimingReport(text, { fileName });
+  assert.equal(report.vendor, "nextpnr");
+  assert.equal(report.tool, "nextpnr");
+  assert.deepEqual([report.fmaxMHz, report.targetMHz, report.wnsNs, report.status], [72.1, 75, -0.536, "VIOLATED"]);
+  assert.equal(report.summary.whs, null);
+  assert.equal(report.summary.tns, null);
+  assert.equal(report.criticalPath, report.paths[0]);
+  assert.deepEqual(report.stages.map((stage) => stage.kind), ["cell", "net", "cell", "net", "cell", "net", "cell"]);
+  assert.deepEqual([report.criticalPath.dataDelay, report.criticalPath.logicDelay, report.criticalPath.routeDelay], [13.87, 1.08, 12.79]);
+  assert.equal(report.criticalPath.to, "picorv32.reg_out_TRELLIS_FF_Q.DI");
+  assert.deepEqual(report.maxDelays.map(({ delayNs }) => delayNs), [3.07, 4.96]);
+  assert.ok(report.diagnostics.some((d) => d.category === "Setup Violation"));
+});
+
+test("nextpnr recognizes architecture variants and keeps distinct clock targets", () => {
+  for (const variant of ["ice40", "ecp5", "gowin", "himbaechel"]) {
+    const report = parseTimingReport(`nextpnr-${variant}\n` + [
+      "Info: Max frequency for clock 'slow': 50.00 MHz (PASS at 40.00 MHz)",
+      "Warning: Max frequency for clock 'fast': 100.00 MHz (FAIL at 125.00 MHz)",
+    ].join("\n"));
+    assert.equal(report.vendor, "nextpnr");
+    assert.deepEqual([report.summary.fmaxMhz, report.summary.wns, report.targetMHz, report.status], [50, -2, 125, "VIOLATED"]);
+    assert.deepEqual(report.clocks.map((clock) => [clock.name, clock.freqMhz]), [["slow", 40], ["fast", 125]]);
+  }
+});
+
+test("nextpnr same-edge and half-cycle setup paths use the relevant clock window", () => {
+  const text = `Info: Critical path report for clock 'clk' (posedge -> negedge):
+Info:   clk-to-q  1.00  1.00 Source launch.Q
+Info:    routing  3.00  4.00 Net sig (1,2) -> (2,3)
+Info:                           Sink capture.D
+Info: Max frequency for clock 'clk': 125.00 MHz (PASS at 100.00 MHz)`;
+  const report = parseTimingReport(text);
+  assert.deepEqual([report.criticalPath.relationship, report.criticalPath.slack, report.summary.wns], [5, 1, 1]);
+});
+
+test("nextpnr parses asynchronous-only delay without inventing constrained slack", () => {
+  const text = `  Info: Critical path report for cross-domain path '<async>' -> '<async>':
+  Info:      source  0.00  0.00 Source input.O
+  Info:     routing  1.31  1.31 Net pin_route
+  Info:                           Sink output.I
+  Info: 0.00 ns logic, 1.31 ns routing
+  Info: Max delay <async> -> <async>: 1.31 ns`;
+  const report = parseTimingReport(text);
+  assert.deepEqual([report.tool, report.summary.wns, report.status], ["nextpnr", null, "UNKNOWN"]);
+  assert.deepEqual([report.criticalPath.type, report.criticalPath.dataDelay, report.criticalPath.to], ["cross-domain", 1.31, "output.I"]);
+  assert.equal(report.maxDelays[0].delayNs, 1.31);
+  assert.deepEqual(verifySarif(exportSarif(report)), []);
+});
+
+test("Empty and truncated STA reports keep missing timing unverified", () => {
+  for (const input of ["", null, "unrecognized report", "Vivado v.2024.2", "nextpnr-ecp5", "Quartus Prime"]) {
+    const report = parseTimingReport(input);
+    assert.deepEqual([report.summary.wns, report.summary.whs, report.summary.status], [null, null, "UNKNOWN"]);
+    assert.deepEqual(report.paths, []);
+  }
+});
+
+test("VCD inline dumpvars and value changes preserve scopes, aliases and 4-state buses", () => {
+  const waveform = parseVcd(`$scope module top $end $scope module child $end
+  $var wire 8 ! bus [7:0] $end $upscope $end
+  $var wire 8 ! alias [7:0] $end $var wire 1 ? flag $end
+  $upscope $end $enddefinitions $end
+  $dumpvars bXXXXZZZZ ! Z? $end
+  #4 bZ ! X? $comment #100 b0 ! $end
+  #7 b10 ! 1?`);
+  assert.deepEqual(waveform.signals.map((s) => s.fullPath), ["top.child.bus", "top.alias", "top.flag"]);
+  assert.deepEqual(waveform.timestamps, [0, 4, 7]);
+  assert.deepEqual(getVcdSnapshotAt(waveform, 0, "bin").map((s) => s.formatted), ["0bxxxxzzzz", "0bxxxxzzzz", "z"]);
+  assert.deepEqual(getVcdSnapshotAt(waveform, 0, "hex").map((s) => s.formatted), ["0xXZ", "0xXZ", "z"]);
+  assert.equal(getVcdSnapshotAt(waveform, 0, "dec")[0].formatted, "X");
+  assert.equal(getVcdSnapshotAt(waveform, 4, "dec")[0].formatted, "Z");
+  assert.deepEqual(getVcdSnapshotAt(waveform, 7, "dec").map((s) => s.formatted), ["2", "2", "1"]);
+});
+
+test("VCD handles empty, clipped declarations, and a final incomplete vector", () => {
+  assert.deepEqual(parseVcd("").signals, []);
+  assert.deepEqual(parseVcd("$scope module top $end $var wire 4 !").signals, []);
+  const vcd = parseVcd("$var wire 65 ! bus $end $enddefinitions $end\n#1 b1 ! #2 b11");
+  assert.deepEqual(vcd.signals[0].transitions, [{ time: 1, value: "1" }]);
+  assert.equal(vcd.endTime, 2);
+  assert.equal(formatVcdValue("1".repeat(65), 65, "dec"), "36893488147419103231");
+  assert.equal(formatVcdValue("z1", 4, "dec"), "X");
+});
+
+const clocks = ["sys", "spi", "audio"].map((name) => `create_clock -name ${name} -period 10 [get_ports ${name}]`);
+const lintClocks = (constraints, count = 2) => lintSdc([...clocks.slice(0, count), constraints].join("\n"));
+
+test("SDC suppresses CDC warnings for asynchronous and logically exclusive clock groups", () => {
+  for (const mode of ["asynchronous", "logically_exclusive"]) {
+    const report = lintClocks(`set_clock_groups -${mode} -group [get_clocks {sys}] -group [get_clocks spi]`);
+    assert.deepEqual(report.diagnostics.map((d) => d.code), ["SDC003", "SDC004", "SDC008"]);
+  }
+  assert.ok(!lintClocks("set_clock_groups -asynchronous -group {sys spi} -group audio\nset_false_path -from [get_clocks sys] -to [get_clocks spi]\nset_false_path -from [get_clocks spi] -to [get_clocks sys]", 3).diagnostics.some((d) => d.code === "SDC009"));
+});
+
+test("SDC accepts a declared clock-to-clock false path and still warns about other pairs", () => {
+  const forward = "set_false_path -from [get_clocks {sys}] -to [get_clocks spi]";
+  const reverse = "set_false_path -from [get_clocks spi] -to [get_clocks sys]";
+  assert.ok(!lintClocks(forward).diagnostics.some((d) => d.code === "SDC009"));
+  assert.ok(!lintClocks(`${forward}\n${reverse}`).diagnostics.some((d) => d.code === "SDC009"));
+  assert.match(lintClocks(`${forward}\n${reverse}`, 3).diagnostics.find((d) => d.code === "SDC009").message, /audio/);
+});
+
+test("SDC catches a bare wildcard and only recognizes full setup/hold CDC exceptions", () => {
+  const report = lintClocks("set_false_path -from *\nset_false_path -setup -from [get_clocks {sys spi}] -to [get_clocks {sys spi}]");
+  assert.deepEqual(report.diagnostics.map((d) => d.code), ["SDC005", "SDC003", "SDC004", "SDC008", "SDC009"]);
+});
+
+function verifySarif(sarif) {
+  const keys = (object, expected) => assert.deepEqual(Object.keys(object).sort(), expected.split(" ").sort());
+  keys(sarif, "$schema version runs");
+  assert.equal(sarif.version, "2.1.0");
+  assert.equal(sarif.$schema, "https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/schemas/sarif-schema-2.1.0.json");
+  assert.equal(sarif.runs.length, 1);
+  keys(sarif.runs[0], "tool results");
+  keys(sarif.runs[0].tool, "driver");
+  const [{ tool: { driver }, results }] = sarif.runs;
+  keys(driver, "name rules");
+  assert.equal(driver.name, "TimingLens");
+  assert.ok(Array.isArray(results));
+  assert.ok(Array.isArray(driver.rules));
+  for (const rule of driver.rules) {
+    keys(rule, "id shortDescription");
+    keys(rule.shortDescription, "text");
+    assert.match(rule.id, /^(?:STA_(?:SETUP|HOLD)|SDC\d{3})$/);
+    assert.ok(rule.shortDescription.text.trim());
+  }
+  assert.equal(new Set(driver.rules.map((rule) => rule.id)).size, driver.rules.length);
+  for (const result of results) {
+    keys(result, "ruleId ruleIndex level message locations");
+    assert.ok(Number.isInteger(result.ruleIndex) && result.ruleIndex >= 0);
+    assert.equal(driver.rules[result.ruleIndex].id, result.ruleId);
+    assert.match(result.level, /^(error|warning|note)$/);
+    keys(result.message, "text");
+    assert.ok(result.message.text.trim());
+    assert.equal(result.locations.length, 1);
+    keys(result.locations[0], "physicalLocation");
+    keys(result.locations[0].physicalLocation, "artifactLocation region");
+    const { artifactLocation, region } = result.locations[0].physicalLocation;
+    keys(artifactLocation, "uri");
+    assert.match(artifactLocation.uri, /^(?:[^\\\s#%]|%[0-9a-fA-F]{2})+$/);
+    keys(region, "startLine");
+    assert.ok(Number.isSafeInteger(region.startLine) && region.startLine > 0);
+  }
+  return results;
+}
+
+test("SARIF 2.1.0 maps timing and lint findings to rules, severity, URI and line", () => {
+  const report = parseTimingReport(ultrascale, { fileName: "reports/ultrascale timing.rpt" });
+  const lint = lintSdc("# constraints\nset_false_path -from *", { fileName: "constraints/top #1.xdc" });
+  const results = verifySarif(JSON.parse(JSON.stringify(exportSarif(report, lint))));
+  assert.deepEqual(results.map((r) => [r.ruleId, r.level, r.locations[0].physicalLocation.artifactLocation.uri]), [
+    ["STA_SETUP", "error", "reports/ultrascale%20timing.rpt"],
+    ["STA_HOLD", "error", "reports/ultrascale%20timing.rpt"],
+    ["SDC005", "warning", "constraints/top%20%231.xdc"],
+    ["SDC002", "error", "constraints/top%20%231.xdc"],
+  ]);
+  const slackLines = ultrascale.split("\n").flatMap((line, index) => line.trim().startsWith("Slack") ? [index + 1] : []);
+  assert.deepEqual(results.map((r) => r.locations[0].physicalLocation.region.startLine), [...slackLines, 2, 1]);
+  assert.deepEqual(verifySarif(exportSarif(rDot4Pipe1)), []);
+});
+
+test("SARIF checks reject a zero-based region and a missing result message", () => {
+  const document = exportSarif(rDot4Comb);
+  const [result] = document.runs[0].results;
+  result.locations[0].physicalLocation.region.startLine = 0;
+  assert.throws(() => verifySarif(document), assert.AssertionError);
+  result.locations[0].physicalLocation.region.startLine = 1;
+  delete result.message.text;
+  assert.throws(() => verifySarif(document), assert.AssertionError);
+});
+
+test("Distributed ESM engines are byte-identical to the canonical source", () => {
+  const engineFiles = (dir) => fs.readdirSync(path.join(ROOT, dir)).filter((file) => file.endsWith(".js")).sort();
+  const canonical = engineFiles("src/lib");
+  assert.deepEqual(canonical, ["analyzer.js", "sdc_lint.js", "sta_parser.js", "vcd_parser.js"]);
+  for (const dir of ["extension/lib", "landing/engine", "vscode-extension/lib"]) {
+    assert.deepEqual(engineFiles(dir), canonical);
+    for (const file of canonical) {
+      assert.deepEqual(fs.readFileSync(path.join(ROOT, dir, file)), fs.readFileSync(path.join(ROOT, "src/lib", file)), `${dir}/${file}`);
+    }
+  }
+});
+
+test("CLI writes SARIF for failing ci-gate and for both lint command spellings", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "timinglens-test-"));
+  try {
+    const cli = path.join(ROOT, "bin", "timinglens.mjs");
+    const output = path.join(dir, "findings.sarif");
+    const run = (args) => spawnSync(process.execPath, [cli, ...args], { cwd: ROOT, encoding: "utf8" });
+    assert.equal(run(["ci-gate", "samples/dot4_comb.sta.rpt", "--sarif", output]).status, 1);
+    const [timingFinding] = verifySarif(JSON.parse(fs.readFileSync(output, "utf8")));
+    assert.equal(timingFinding.ruleId, "STA_SETUP");
+    assert.equal(timingFinding.locations[0].physicalLocation.artifactLocation.uri, "samples/dot4_comb.sta.rpt");
+    for (const subcommand of ["sdc-lint", "lint-sdc"]) {
+      fs.unlinkSync(output);
+      assert.equal(run([subcommand, "samples/timing.sdc", "--sarif", output]).status, 0);
+      verifySarif(JSON.parse(fs.readFileSync(output, "utf8")));
+    }
+    assert.equal(run(["sdc-lint", "samples/timing.sdc", "--sarif"]).status, 2);
+    const failedWrite = run(["sdc-lint", "samples/timing.sdc", "--sarif", dir]);
+    assert.equal(failedWrite.status, 2);
+    assert.match(failedWrite.stderr, /Error writing SARIF/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("MCP SARIF tool combines local timing and inline lint findings", () => {
+  const mcp = path.join(ROOT, "bin", "timinglens-mcp.mjs");
+  const args = { report_path: "samples/nextpnr_ecp5_picorv32.rpt", sdc_content: "set_false_path -from *" };
+  const input = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "timinglens_export_sarif", arguments: args } }) + "\n";
+  const run = spawnSync(process.execPath, [mcp], { cwd: ROOT, input, encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  const response = JSON.parse(run.stdout);
+  assert.ok(response.result, run.stdout);
+  const findings = verifySarif(JSON.parse(response.result.content[0].text));
+  assert.deepEqual(findings.map((r) => r.ruleId), ["STA_SETUP", "SDC005", "SDC002"]);
 });
 
 console.log(`\nSummary: ${passed} passed, ${failed} failed.`);

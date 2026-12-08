@@ -1,0 +1,34 @@
+Info: Device utilisation:
+Info: 	          TRELLIS_IO:     5/  197     2%
+Info: 	          TRELLIS_FF:  1239/24288     5%
+Info: 	          TRELLIS_COMB:  2236/24288     9%
+Info: Max frequency for clock '$glbnet$clk$TRELLIS_IO_IN': 54.18 MHz (FAIL at 75.00 MHz)
+Info: Routing complete.
+Info:
+Info: Critical path report for clock '$glbnet$clk$TRELLIS_IO_IN' (posedge -> posedge):
+Info:       type curr  total name
+Info:   clk-to-q  0.41  0.41 Source picorv32.cpu_state_TRELLIS_FF_Q.Q
+Info:    routing  3.15  3.56 Net picorv32.cpu_state[4] (17,21) -> (19,20)
+Info:                          Sink picorv32.alu_out_LUT4_Z.A
+Info:                          Defined in:
+Info:                               picorv32.v:626.15-626.24
+Info:      logic  0.24  3.80 Source picorv32.alu_out_LUT4_Z.F
+Info:    routing  5.22  9.02 Net picorv32.alu_out[7] (19,20) -> (23,19)
+Info:                          Sink picorv32.reg_out_LUT4_Z.A
+Info:      logic  0.24  9.26 Source picorv32.reg_out_LUT4_Z.F
+Info:    routing  4.42 13.68 Net picorv32.reg_out[7] (23,19) -> (26,17)
+Info:                          Sink picorv32.reg_out_TRELLIS_FF_Q.DI
+Info:      setup  0.19 13.87 Source picorv32.reg_out_TRELLIS_FF_Q.DI
+Info: 1.08 ns logic, 12.79 ns routing
+Info:
+Info: Critical path report for cross-domain path '<async>' -> 'posedge $glbnet$clk$TRELLIS_IO_IN':
+Info:       type curr  total name
+Info:    routing  2.88  2.88 Net resetn$TRELLIS_IO_IN (0,18) -> (3,18)
+Info:                          Sink picorv32.resetn_TRELLIS_FF_Q.DI
+Info:      setup  0.19  3.07 Source picorv32.resetn_TRELLIS_FF_Q.DI
+Info: 0.19 ns logic, 2.88 ns routing
+Info:
+Info: Max frequency for clock '$glbnet$clk$TRELLIS_IO_IN': 72.10 MHz (FAIL at 75.00 MHz)
+Info: Max delay <async> -> posedge $glbnet$clk$TRELLIS_IO_IN: 3.07 ns
+Info: Max delay posedge $glbnet$clk$TRELLIS_IO_IN -> <async>: 4.96 ns
+Info: Program finished normally.

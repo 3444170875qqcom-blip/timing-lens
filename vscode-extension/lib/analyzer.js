@@ -25,10 +25,15 @@ function escapeXml(s) {
     .replace(/"/g, "&quot;");
 }
 
+function getWorstPath(report, type) {
+  return (report.paths || []).filter((path) => path.type === type).reduce((worst, path) => {
+    if (!worst || (path.slack !== null && (worst.slack === null || path.slack < worst.slack))) return path;
+    return worst;
+  }, null);
+}
+
 function getWorstSetupPath(report) {
-  const setups = (report.paths || []).filter((p) => p.type === "setup");
-  if (!setups.length) return null;
-  return setups.reduce((best, cur) => (cur.slack < best.slack ? cur : best), setups[0]);
+  return getWorstPath(report, "setup");
 }
 
 /**
@@ -144,15 +149,17 @@ export function diagnoseBottlenecks(report) {
   const worstSetup = getWorstSetupPath(report);
   const targetPeriod = report.clocks?.[0]?.periodNs ?? worstSetup?.relationship ?? null;
 
-  if (sum.wns !== null && sum.wns < 0) {
-    const deficit = Math.abs(sum.wns);
+  const failedClock = report.clocks?.find((clock) => clock.verdict === "FAIL");
+  if (sum.wns < 0 || failedClock) {
     findings.push({
       severity: "critical",
       category: "Setup Violation",
-      title: `Setup WNS violated by ${deficit.toFixed(3)} ns (Fmax ${sum.fmaxMhz ?? "?"} MHz vs ${report.clocks?.[0]?.freqMhz ?? "?"} MHz target)`,
-      detail: worstSetup
+      title: sum.wns < 0
+        ? `Setup WNS violated by ${Math.abs(sum.wns).toFixed(3)} ns`
+        : `nextpnr reported a setup violation for '${failedClock.name}' at ${failedClock.freqMhz} MHz`,
+      detail: worstSetup?.slack < 0
         ? `Worst path ${worstSetup.from} -> ${worstSetup.to} has data delay ${worstSetup.dataDelay ?? "?"} ns over a ${worstSetup.relationship ?? targetPeriod ?? "?"} ns window.`
-        : `Total Negative Slack (TNS) is ${sum.tns} ns across ${sum.failingEndpoints} failing endpoint(s).`,
+        : "See the reported setup timing for the failing clock domain.",
       recommendation:
         "Insert a pipeline register stage to split the critical combinational cone (e.g., register multiplier products or adder tree midpoint), or enable register retiming.",
     });
@@ -239,7 +246,15 @@ export function diagnoseBottlenecks(report) {
     });
   }
 
-  if (findings.length === 0) {
+  if (sum.status === "UNKNOWN") {
+    findings.push({
+      severity: "warn",
+      category: "Missing Timing Data",
+      title: "No setup or hold slack available",
+      detail: "The supplied report contains no usable constrained timing results.",
+      recommendation: "Export a timing summary with detailed paths and include the target clock constraints.",
+    });
+  } else if (findings.length === 0 && sum.status === "MET") {
     findings.push({
       severity: "ok",
       category: "Timing Closed",
@@ -367,7 +382,7 @@ export function exportCriticalPathSvg(report, opts = {}) {
 export function exportMarkdownReport(report, diff = null) {
   const s = report.summary || {};
   const lines = [];
-  const badge = s.status === "MET" ? "PASS (MET)" : "FAIL (VIOLATED)";
+  const badge = { MET: "PASS (MET)", VIOLATED: "FAIL (VIOLATED)", UNKNOWN: "UNKNOWN" }[s.status];
 
   lines.push(`## TimingLens Report: \`${report.designName}\` — **${badge}**`);
   lines.push("");
@@ -462,6 +477,88 @@ export function exportJsonSummary(report) {
       : null,
     unconstrainedPaths: report.unconstrainedPaths,
     diagnostics: diagnoseBottlenecks(report),
+    ...(report.vendor === "nextpnr" && {
+      tool: report.tool,
+      fmaxMHz: report.fmaxMHz,
+      targetMHz: report.targetMHz,
+      wnsNs: report.wnsNs,
+      status: report.status,
+      criticalPath: report.criticalPath,
+      stages: report.stages,
+      maxDelays: report.maxDelays,
+    }),
+  };
+}
+
+const SARIF_SCHEMA = "https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/schemas/sarif-schema-2.1.0.json";
+
+function artifactUri(file) {
+  const normalized = file.replace(/\\/g, "/");
+  const encodePath = (value) => value.split("/").map(encodeURIComponent).join("/");
+  if (normalized.startsWith("//")) return `file:${encodePath(normalized)}`;
+  if (/^[A-Za-z]:\//.test(normalized)) return `file:///${normalized.slice(0, 2)}${encodePath(normalized.slice(2))}`;
+  if (normalized.startsWith("/")) return `file://${encodePath(normalized)}`;
+  return encodePath(normalized);
+}
+
+/**
+ * Export normalized timing and/or lint results as a SARIF 2.1.0 object.
+ * Use a repository-relative sourcePath when supplying files for code scanning.
+ */
+export function exportSarif(analysis, sdcLintResult) {
+  const rules = [];
+  const ruleIndices = new Map();
+  const results = [];
+
+  function addResult(ruleId, ruleName, level, message, file, line) {
+    if (!ruleIndices.has(ruleId)) {
+      ruleIndices.set(ruleId, rules.length);
+      rules.push({ id: ruleId, shortDescription: { text: ruleName } });
+    }
+    results.push({
+      ruleId,
+      ruleIndex: ruleIndices.get(ruleId),
+      level,
+      message: { text: message },
+      locations: [{
+        physicalLocation: {
+          artifactLocation: { uri: artifactUri(file) },
+          region: { startLine: line ?? 1 },
+        },
+      }],
+    });
+  }
+
+  if (analysis) {
+    for (const [type, label, slack] of [
+      ["setup", "Setup WNS", analysis.summary.wns],
+      ["hold", "Hold WHS", analysis.summary.whs],
+    ]) {
+      const worstClock = type === "setup" && analysis.clocks.find((clock) => clock.verdict === "FAIL" && clock.wns === slack);
+      if (!(slack < 0) && !worstClock) continue;
+      const path = getWorstPath(analysis, type);
+      const matchingPath = path?.slack === slack ? path : null;
+      const endpoints = matchingPath ? ` on ${matchingPath.from} -> ${matchingPath.to}` : worstClock ? ` on clock '${worstClock.name}'` : "";
+      const message = slack === null
+        ? `Setup timing failed at ${worstClock.freqMhz} MHz${endpoints}.`
+        : `${label} ${slack.toFixed(3)} ns${endpoints}.`;
+      addResult(`STA_${type.toUpperCase()}`, `${label} timing violation`, "error",
+        message, analysis.sourcePath ?? "timing-report.rpt", matchingPath?.line ?? worstClock?.line);
+    }
+  }
+
+  if (sdcLintResult) {
+    const levels = { error: "error", warn: "warning", info: "note" };
+    for (const finding of sdcLintResult.diagnostics) {
+      addResult(finding.code, `Timing constraint rule ${finding.code}`, levels[finding.severity],
+        finding.message, sdcLintResult.sourcePath ?? "constraints.sdc", finding.line);
+    }
+  }
+
+  return {
+    $schema: SARIF_SCHEMA,
+    version: "2.1.0",
+    runs: [{ tool: { driver: { name: "TimingLens", rules } }, results }],
   };
 }
 
@@ -471,4 +568,5 @@ export default {
   exportCriticalPathSvg,
   exportMarkdownReport,
   exportJsonSummary,
+  exportSarif,
 };

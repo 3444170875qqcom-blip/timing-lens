@@ -6,8 +6,8 @@
  *   timinglens analyze <file.rpt> [--json] [--md] [--svg <out.svg>]
  *   timinglens diff <base.rpt> <head.rpt> [--json] [--md]
  *   timinglens vcd <file.vcd> [--svg <out.svg>] [--radix hex|bin|dec] [--at <time>] [--json]
- *   timinglens lint-sdc <file.sdc> [--json]
- *   timinglens ci-gate <file.rpt> --min-wns <num> [--min-whs <num>] [--base <base.rpt>] [--summary <path>]
+ *   timinglens sdc-lint <file.sdc> [--json] [--sarif <out.sarif>]
+ *   timinglens ci-gate <file.rpt> --min-wns <num> [--min-whs <num>] [--base <base.rpt>] [--summary <path>] [--sarif <out.sarif>]
  */
 
 import fs from "node:fs";
@@ -21,6 +21,7 @@ import {
   exportCriticalPathSvg,
   exportMarkdownReport,
   exportJsonSummary,
+  exportSarif,
 } from "../src/lib/analyzer.js";
 
 function parseArgs(argv) {
@@ -50,7 +51,20 @@ function readInput(filePath) {
     console.error(`Error: file not found: ${abs}`);
     process.exit(2);
   }
-  return { abs, text: fs.readFileSync(abs, "utf8"), fileName: path.basename(abs) };
+  const repoRoot = process.env.GITHUB_WORKSPACE || process.cwd();
+  return { text: fs.readFileSync(abs, "utf8"), fileName: path.basename(abs), sourcePath: path.relative(repoRoot, abs) };
+}
+
+function writeSarif(outputPath, report, lint) {
+  if (outputPath !== undefined) {
+    const contents = `${JSON.stringify(exportSarif(report, lint), null, 2)}\n`;
+    try {
+      fs.writeFileSync(path.resolve(outputPath), contents, "utf8");
+    } catch (error) {
+      console.error(`Error writing SARIF: ${error.message}`);
+      process.exit(2);
+    }
+  }
 }
 
 function printHelp() {
@@ -60,8 +74,8 @@ Usage:
   timinglens analyze <file.rpt> [--json] [--md] [--svg out.svg]
   timinglens diff <base.rpt> <head.rpt> [--json] [--md]
   timinglens vcd <file.vcd> [--svg out.svg] [--radix hex|bin|dec] [--at <time>] [--json]
-  timinglens lint-sdc <file.sdc> [--json]
-  timinglens ci-gate <file.rpt> --min-wns <ns> [--min-whs <ns>] [--base <base.rpt>] [--summary <file.md>]
+  timinglens sdc-lint <file.sdc> [--json] [--sarif <out.sarif>]  (alias: lint-sdc)
+  timinglens ci-gate <file.rpt> --min-wns <ns> [--min-whs <ns>] [--base <base.rpt>] [--summary <file.md>] [--sarif <out.sarif>]
 `);
 }
 
@@ -72,6 +86,11 @@ function main() {
   if (!cmd || cmd === "-h" || cmd === "--help" || flags.help) {
     printHelp();
     process.exit(0);
+  }
+
+  if ((cmd === "ci-gate" || cmd === "sdc-lint" || cmd === "lint-sdc") && (flags.sarif === true || flags.sarif === "")) {
+    console.error("Error: --sarif requires an output path.");
+    process.exit(2);
   }
 
   if (cmd === "analyze") {
@@ -195,13 +214,14 @@ function main() {
     process.exit(0);
   }
 
-  if (cmd === "lint-sdc") {
+  if (cmd === "sdc-lint" || cmd === "lint-sdc") {
     if (!pos[1]) {
-      console.error("Usage: timinglens lint-sdc <file.sdc> [--json]");
+      console.error("Usage: timinglens sdc-lint <file.sdc> [--json] [--sarif <out.sarif>]");
       process.exit(2);
     }
-    const { text } = readInput(pos[1]);
-    const res = lintSdc(text);
+    const { text, sourcePath } = readInput(pos[1]);
+    const res = lintSdc(text, { sourcePath });
+    writeSarif(flags.sarif, null, res);
     if (flags.json) {
       console.log(JSON.stringify(res, null, 2));
     } else {
@@ -223,13 +243,14 @@ function main() {
 
   if (cmd === "ci-gate") {
     if (!pos[1]) {
-      console.error("Usage: timinglens ci-gate <file.rpt> --min-wns <num> [--min-whs <num>] [--base <base.rpt>] [--summary <file.md>]");
+      console.error("Usage: timinglens ci-gate <file.rpt> --min-wns <num> [--min-whs <num>] [--base <base.rpt>] [--summary <file.md>] [--sarif <out.sarif>]");
       process.exit(2);
     }
     const minWns = flags["min-wns"] !== undefined ? Number(flags["min-wns"]) : 0;
     const minWhs = flags["min-whs"] !== undefined ? Number(flags["min-whs"]) : 0;
-    const { text, fileName } = readInput(pos[1]);
-    const report = parseTimingReport(text, { fileName });
+    const { text, fileName, sourcePath } = readInput(pos[1]);
+    const report = parseTimingReport(text, { fileName, sourcePath });
+    writeSarif(flags.sarif, report);
 
     let diff = null;
     if (typeof flags.base === "string") {
@@ -250,6 +271,8 @@ function main() {
     const failures = [];
     if (wns === null || wns < minWns) {
       failures.push(`Setup WNS ${wns ?? "N/A"} ns < threshold ${minWns} ns`);
+    } else if (minWns === 0 && wns === 0 && report.clocks.some((clock) => clock.verdict === "FAIL")) {
+      failures.push("nextpnr reported a setup violation at the target clock frequency.");
     }
     if (whs !== null && whs < minWhs) {
       failures.push(`Hold WHS ${whs} ns < threshold ${minWhs} ns`);
