@@ -2,7 +2,7 @@
   "name": "timinglens",
   "displayName": "TimingLens — FPGA/ASIC STA, VCD Waveform & SDC Linter",
   "description": "Local FPGA/ASIC timing reports (Quartus, Vivado, OpenSTA, nextpnr), VCD waveforms, timing diffs, and SDC/XDC linting.",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "publisher": "zhiqiangli",
   "license": "MIT",
   "icon": "media/icon128.png",

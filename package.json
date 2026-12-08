@@ -1,6 +1,6 @@
 {
   "name": "timing-lens",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Zero-upload local FPGA & ASIC Static Timing Analysis (.sta.rpt / Vivado / OpenSTA), IEEE 1364 VCD waveform viewer, SDC/XDC linter, CI regression gate, VS Code extension, and MCP server.",
   "type": "module",
   "main": "src/lib/sta_parser.js",

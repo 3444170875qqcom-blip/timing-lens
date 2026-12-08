@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * TimingLens v0.5.0 — Comprehensive End-to-End Verification Suite
+ * TimingLens — Comprehensive End-to-End Verification Suite
  * Verifies:
  *   - All 5 REAL Quartus TimeQuest .sta.rpt files (exact Fmax, WNS, TNS, WHS, Data Delay, corners)
  *   - Pipeline closure diffs (dot4_comb -> dot4_pipe1, dot4_comb -> dot4_pipe2, dot8_comb -> dot8_pipe1)
@@ -18,11 +18,13 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 
 import { detectTimingFormat, parseTimingReport } from "../src/lib/sta_parser.js";
 import { parseVcd, getVcdSnapshotAt, renderVcdSvg, formatVcdValue } from "../src/lib/vcd_parser.js";
 import { lintSdc } from "../src/lib/sdc_lint.js";
 import { diffReports, diagnoseBottlenecks, exportCriticalPathSvg, exportMarkdownReport, exportSarif } from "../src/lib/analyzer.js";
+import { samples as workbenchSamples } from "../landing/workbench_samples.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -46,7 +48,32 @@ function readSample(name) {
   return fs.readFileSync(path.join(SAMPLES, name), "utf8");
 }
 
-console.log("TimingLens v0.5.0 Test Suite\n");
+console.log("TimingLens Test Suite\n");
+
+test("Landing page preserves both live Dodo checkout URLs", () => {
+  const html = fs.readFileSync(path.join(ROOT, "landing", "index.html"), "utf8");
+  for (const product of ["pdt_0NtZqCIC6RBJ2qKp5iE0V", "pdt_0NtZr8Dj6ZmlkQDWCvmgj"]) {
+    assert.ok(html.includes(`href="https://checkout.dodopayments.com/buy/${product}?quantity=1"`), product);
+  }
+});
+
+test("Landing workbench offers local report, waveform, and constraint inputs", () => {
+  const html = fs.readFileSync(path.join(ROOT, "landing", "index.html"), "utf8");
+  const accept = html.match(/<input\b[^>]*\btype="file"[^>]*\baccept="([^"]+)"/)?.[1];
+  assert.deepEqual(accept?.split(","), [".sta.rpt", ".rpt", ".vcd", ".sdc", ".xdc"]);
+  assert.match(html, /<button\b[^>]*>nextpnr ECP5 PicoRV32<\/button>/);
+  assert.match(html, /<button\b[^>]*>Copy SARIF JSON<\/button>/);
+});
+
+test("Each one-click workbench sample contains the original local fixture", () => {
+  const html = fs.readFileSync(path.join(ROOT, "landing", "index.html"), "utf8");
+  const names = [...html.matchAll(/\bdata-sample="([^"]+)"/g)].map(([, name]) => name).sort();
+  assert.deepEqual(names, Object.keys(workbenchSamples).sort());
+  for (const name of names) {
+    const source = gunzipSync(Buffer.from(workbenchSamples[name], "base64")).toString("utf8");
+    assert.equal(source, readSample(name).replace(/\r\n/g, "\n"), name);
+  }
+});
 
 // 1. All 5 real Quartus TimeQuest reports
 const rDot4Comb = parseTimingReport(readSample("dot4_comb.sta.rpt"), { fileName: "dot4_comb.sta.rpt" });
@@ -359,6 +386,7 @@ test("nextpnr parses asynchronous-only delay without inventing constrained slack
   const report = parseTimingReport(text);
   assert.deepEqual([report.tool, report.summary.wns, report.status], ["nextpnr", null, "UNKNOWN"]);
   assert.deepEqual([report.criticalPath.type, report.criticalPath.dataDelay, report.criticalPath.to], ["cross-domain", 1.31, "output.I"]);
+  assert.match(exportCriticalPathSvg(report, { pathType: "cross-domain" }), /CRITICAL PATH WATERFALL.*\n.*output\.I/);
   assert.equal(report.maxDelays[0].delayNs, 1.31);
   assert.deepEqual(verifySarif(exportSarif(report)), []);
 });

@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TimingLens v0.5 — Zero-Upload FPGA/ASIC STA Parser, VCD Waveform Viewer, SDC Linter &amp; CI Gate</title>
-  <meta name="description" content="Parse Intel Quartus TimeQuest (.sta.rpt), AMD Vivado, and OpenSTA timing reports locally in VS Code, Edge, Firefox, CLI, MCP, or GitHub Actions. Interactive VCD waveform viewer and timing closure diff." />
+  <title>TimingLens v0.5.1 — FPGA Timing Workbench, VCD Viewer, SDC Linter &amp; SARIF</title>
+  <meta name="description" content="Analyze Quartus, Vivado, OpenSTA, and nextpnr reports, inspect VCD waveforms, lint SDC/XDC, and copy SARIF 2.1.0 JSON. Runs locally in your browser." />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'" />
   <style>
     :root {
       --paper: #f7f4ee;
@@ -55,6 +56,7 @@
     .sec-sub { color: var(--ink-dim); margin: 0 0 22px; max-width: 700px; }
 
     .console { background: var(--dark); color: #e6eaee; border: 1px solid #262b31; border-radius: 4px; overflow: hidden; }
+    .console [hidden] { display: none; }
     .console-bar { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: var(--dark-2); border-bottom: 1px solid #262b31; gap: 10px; flex-wrap: wrap; }
     .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
     .tab-btn { background: transparent; border: 1px solid #303740; color: #9aa4af; font-family: var(--mono); font-size: 12px; padding: 5px 10px; border-radius: 2px; cursor: pointer; }
@@ -72,7 +74,22 @@
     .ctrl-inline { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-family: var(--mono); font-size: 12px; color: #9aa4af; }
     .ctrl-inline select { background: #111315; color: #e6eaee; border: 1px solid #303740; padding: 3px 6px; font-family: var(--mono); font-size: 12px; }
     .vcd-snap { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; font-family: var(--mono); font-size: 11.5px; }
-    .vcd-pill { background: var(--dark-2); border: 1px solid #2a3138; padding: 4px 8px; border-radius: 2px; }
+    .vcd-pill { background: var(--dark-2); border: 1px solid #2a3138; padding: 4px 8px; border-radius: 2px; overflow-wrap: anywhere; }
+    .workbench-drop { margin-bottom: 16px; padding: 16px; border: 1px dashed #58626d; border-radius: 3px; }
+    .workbench-drop.dragging { border-color: var(--gold-bright); background: var(--dark-2); }
+    .workbench-drop label { display: block; margin-bottom: 6px; }
+    .workbench-drop input { max-width: 100%; font: inherit; }
+    .workbench-hint { margin: 8px 0 0; font-size: 13px; color: #a8b5c1; }
+    .workbench-status { margin: 0 0 12px; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+    .workbench-hint + .svg-box, #workbench-vcd + .svg-box { margin-top: 10px; }
+    .workbench-table { overflow-x: auto; }
+    .workbench-table table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .workbench-table th, .workbench-table td { border-bottom: 1px solid #303740; padding: 8px 10px; text-align: left; vertical-align: top; }
+    .workbench-table th { background: var(--dark-2); }
+    .workbench-table td { overflow-wrap: anywhere; }
+    .workbench-sarif { margin-top: 16px; border-top: 1px solid #303740; padding-top: 12px; }
+    .workbench-sarif summary { cursor: pointer; margin-bottom: 10px; }
+    .workbench-sarif textarea { display: block; width: 100%; min-height: 13em; resize: vertical; margin-bottom: 8px; padding: 10px; background: #0d0f12; color: #e6eaee; border: 1px solid #303740; font: 12px/1.5 var(--mono); }
 
     .cols-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 24px; }
     .feat h3 { font-size: 16px; margin: 0 0 6px; }
@@ -108,7 +125,7 @@
     <div class="wrap nav">
       <a class="logo" href="./index.html"><span class="logo-sq"></span>TimingLens</a>
       <nav class="nav-links">
-        <a href="#closure">Live Closure Demo</a>
+        <a href="#closure">Live Workbench</a>
         <a href="#vcd">VCD Viewer</a>
         <a href="#tools">12 Timing Tools</a>
         <a href="#ecosystem">VS Code / MCP / CI</a>
@@ -123,13 +140,12 @@
         <div class="kicker">VS Code · Open VSX · Edge / Firefox · Node CLI · MCP Server · GitHub Action · Zero Cloud Upload</div>
         <h1>Inspect FPGA &amp; ASIC timing reports, VCD waveforms, and SDC constraints — 100% locally.</h1>
         <p class="lead">
-          Turn 250 KB Intel Quartus TimeQuest <code>.sta.rpt</code>, AMD Vivado <code>report_timing_summary</code>, and OpenSTA logs into
-          critical-path waterfalls, before/after pipeline diffs, and automated CI regression gates without uploading proprietary RTL or silicon reports to the cloud.
+          Turn Quartus TimeQuest, Vivado, OpenSTA, and nextpnr reports into critical-path waterfalls. Inspect VCD waveforms, lint constraints, and copy SARIF 2.1.0 findings for CI. Your files stay in your browser.
         </p>
         <div class="cta-row">
           <a class="btn btn-dark" href="https://marketplace.visualstudio.com/items?itemName=zhiqiangli.timinglens" target="_blank" rel="noopener">Install on VS Code Marketplace</a>
-          <a class="btn btn-outline" href="./tools/timing-diff-tool.html">Open Live Timing Diff Workbench</a>
-          <span class="cta-note">Live v0.5.0 · Zero npm runtime deps · Verified on 5 real Quartus builds</span>
+          <a class="btn btn-outline" href="#closure">Try the Live Workbench</a>
+          <span class="cta-note">v0.5.1 · Zero npm runtime deps</span>
         </div>
 
         <div class="bench">
@@ -155,58 +171,64 @@
 
     <section id="closure" class="band">
       <div class="wrap">
-        <h2>Live Quartus Pipeline Closure Demo (Real EP4CE6F17C8 `.sta.rpt` Data)</h2>
-        <p class="sec-sub">
-          Switch between five real Intel/Altera Quartus TimeQuest builds targeting 100.0 MHz (10.000 ns period) on Cyclone IV E <code>EP4CE6F17C8</code>,
-          and see exact Slow 1200mV 85C Fmax, WNS, TNS, critical-path data delay, and pipeline delta against baseline.
-        </p>
-
+        <h2>Live Interactive Workbench</h2>
+        <p class="sec-sub">Open a local report or try a sample. Compare the Quartus <code>dot4_comb</code> and <code>dot4_pipe1</code> builds to see how pipelining changes Fmax and setup slack.</p>
         <div class="console">
           <div class="console-bar">
-            <div class="tabs" id="closureTabs">
-              <button class="tab-btn active" data-key="dot4_comb" type="button">dot4_comb (FAIL)</button>
-              <button class="tab-btn" data-key="dot4_pipe1" type="button">dot4_pipe1 (MET)</button>
-              <button class="tab-btn" data-key="dot4_pipe2" type="button">dot4_pipe2 (MET)</button>
-              <button class="tab-btn" data-key="dot8_comb" type="button">dot8_comb (FAIL)</button>
-              <button class="tab-btn" data-key="dot8_pipe1" type="button">dot8_pipe1 (MET)</button>
+            <div class="tabs" aria-label="Timing report samples" role="group">
+              <button class="tab-btn" data-sample="dot4_comb.sta.rpt" type="button" aria-pressed="false">Quartus dot4_comb</button>
+              <button class="tab-btn" data-sample="dot4_pipe1.sta.rpt" data-baseline="dot4_comb.sta.rpt" type="button" aria-pressed="false">Quartus dot4_pipe1</button>
+              <button class="tab-btn" data-sample="dot4_pipe2.sta.rpt" data-baseline="dot4_comb.sta.rpt" type="button" aria-pressed="false">Quartus dot4_pipe2</button>
+              <button class="tab-btn" data-sample="dot8_comb.sta.rpt" type="button" aria-pressed="false">Quartus dot8_comb</button>
+              <button class="tab-btn" data-sample="dot8_pipe1.sta.rpt" data-baseline="dot8_comb.sta.rpt" type="button" aria-pressed="false">Quartus dot8_pipe1</button>
+              <button class="tab-btn" data-sample="vivado_artix7_spi.rpt" type="button" aria-pressed="false">Vivado Artix-7 SPI</button>
+              <button class="tab-btn" data-sample="vivado_zynq_axi_dma.rpt" type="button" aria-pressed="false">Vivado Zynq AXI DMA</button>
+              <button class="tab-btn" data-sample="opensta_sky130_picorv32.rpt" type="button" aria-pressed="false">OpenSTA Sky130 PicoRV32</button>
+              <button class="tab-btn" data-sample="nextpnr_ecp5_picorv32.rpt" type="button" aria-pressed="false">nextpnr ECP5 PicoRV32</button>
             </div>
-            <div id="closureDiffBadge" style="font-family:var(--mono);font-size:12px;color:var(--gold-bright);">Baseline build</div>
           </div>
-          <div class="console-body">
-            <div class="kpi-row" id="closureKpis"></div>
-            <div class="svg-box" id="closureSvg"></div>
-            <div id="closureNote" style="margin-top:12px;font-family:var(--mono);font-size:12px;color:#9aa4af;"></div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="vcd" class="band">
-      <div class="wrap">
-        <h2>Interactive IEEE 1364 VCD Waveform Viewer</h2>
-        <p class="sec-sub">
-          Inspect simulation waveforms directly in the browser without booting GTKWave. Switch between AXI-Stream backpressure and async-FIFO Gray-code CDC samples, drag the cursor, and switch Hex/Bin/Dec radix.
-        </p>
-        <div class="console">
-          <div class="console-bar">
-            <div class="tabs" id="vcdSampleTabs">
-              <button class="tab-btn active" data-vcd="axis" type="button">axi_stream_handshake.vcd</button>
-              <button class="tab-btn" data-vcd="cdc" type="button">cdc_async_fifo.vcd</button>
-            </div>
-            <div class="ctrl-inline">
-              <label>Cursor: <input id="homeVcdCursor" type="range" min="0" max="100" value="35" /> <span id="homeVcdTime">35 ns</span></label>
-              <label>Radix:
-                <select id="homeVcdRadix">
-                  <option value="hex">Hex</option>
-                  <option value="bin">Bin</option>
-                  <option value="dec">Dec</option>
-                </select>
-              </label>
+          <div class="console-bar" id="vcd">
+            <div class="tabs" aria-label="Waveform and constraint samples" role="group">
+              <button class="tab-btn" data-sample="axi_stream_handshake.vcd" type="button" aria-pressed="false">VCD AXI-Stream handshake</button>
+              <button class="tab-btn" data-sample="cdc_async_fifo.vcd" type="button" aria-pressed="false">VCD CDC async FIFO</button>
+              <button class="tab-btn" data-sample="timing.sdc" type="button" aria-pressed="false">SDC constraints</button>
             </div>
           </div>
           <div class="console-body">
-            <div class="svg-box" id="homeVcdSvg"></div>
-            <div class="vcd-snap" id="homeVcdSnap"></div>
+            <div class="workbench-drop" id="workbench-drop">
+              <label for="workbench-file">Drop a local file here or choose a file</label>
+              <input id="workbench-file" type="file" accept=".sta.rpt,.rpt,.vcd,.sdc,.xdc" aria-describedby="workbench-formats" />
+              <p class="workbench-hint" id="workbench-formats">.sta.rpt, .rpt, .vcd, .sdc, .xdc · Runs in your browser with zero uploads.</p>
+            </div>
+            <p class="workbench-status" id="workbench-status" role="status"></p>
+            <div class="kpi-row" id="workbench-metrics" hidden></div>
+            <p class="workbench-hint" id="workbench-note" hidden></p>
+            <div id="workbench-vcd" hidden>
+              <div class="ctrl-inline">
+                <label>Cursor <input id="workbench-cursor" type="range" step="1" /> <output id="workbench-time" for="workbench-cursor"></output></label>
+                <label>Radix
+                  <select id="workbench-radix">
+                    <option value="hex">Hex</option>
+                    <option value="bin">Bin</option>
+                    <option value="dec">Dec</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+            <div class="svg-box" id="workbench-chart" hidden></div>
+            <div class="vcd-snap" id="workbench-snapshot" hidden></div>
+            <div class="workbench-table" id="workbench-lint" hidden>
+              <table aria-label="Constraint lint findings">
+                <thead><tr><th scope="col">Severity</th><th scope="col">Rule</th><th scope="col">Line</th><th scope="col">Finding</th><th scope="col">Recommendation</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <details class="workbench-sarif" id="workbench-sarif" hidden>
+              <summary>SARIF 2.1.0 CI JSON <span id="workbench-finding-count"></span></summary>
+              <textarea id="workbench-json" readonly spellcheck="false" wrap="off" aria-label="SARIF 2.1.0 JSON"></textarea>
+              <button class="tab-btn" id="workbench-copy" type="button">Copy SARIF JSON</button>
+              <span class="workbench-hint" id="workbench-copy-status" role="status"></span>
+            </details>
           </div>
         </div>
       </div>
@@ -236,7 +258,7 @@
     <section id="tools" class="band">
       <div class="wrap">
         <h2>12 Free Offline Timing, Waveform &amp; Constraint Tools</h2>
-        <p class="sec-sub">Every benchmark and calculator below runs 100% client-side using the same TimingLens v0.5.0 parser engine.</p>
+        <p class="sec-sub">Every benchmark and calculator below runs 100% client-side using the same TimingLens parser engine.</p>
         <!-- TOOLS_DIR_START -->
         <div class="tools-dir">
           <a class="tool-card" href="./tools/quartus-dot4-comb-timing.html">
@@ -307,17 +329,17 @@
     <section id="pricing" class="band">
       <div class="wrap">
         <h2>Publicly Available Today — Open-Core MIT + Pro Lifetime</h2>
-        <p class="sec-sub">TimingLens v0.5.0 is live now on Visual Studio Marketplace, GitHub Releases, and all 12 browser tools below.</p>
+        <p class="sec-sub">Try TimingLens in your browser or install it from the Visual Studio Marketplace.</p>
         <div class="pricing-grid">
           <div class="plan">
             <div>
               <div class="plan-tag">Community · MIT (Live Now)</div>
               <div class="plan-price">$0 <span>forever</span></div>
               <ul>
-                <li>Quartus TimeQuest, Vivado &amp; OpenSTA parsers</li>
+                <li>Quartus TimeQuest, Vivado, OpenSTA &amp; nextpnr parsers</li>
                 <li>Live VS Code Marketplace extension (<code>zhiqiangli.timinglens</code>)</li>
                 <li>IEEE 1364 VCD SVG viewer &amp; SDC/XDC linter</li>
-                <li>Local CLI, MCP server &amp; GitHub Action CI gate</li>
+                <li>Local CLI, MCP server, GitHub Action CI gate &amp; SARIF 2.1.0 export</li>
               </ul>
             </div>
             <a class="btn btn-outline" href="https://marketplace.visualstudio.com/items?itemName=zhiqiangli.timinglens" target="_blank" rel="noopener">Install Free on VS Code Marketplace</a>
@@ -329,7 +351,7 @@
               <ul>
                 <li>Multi-run Fmax trend database &amp; PR flamegraphs</li>
                 <li>PrimeTime/Tempus gigabyte streaming parser</li>
-                <li>Custom SDC company rule packs &amp; SARIF CI output</li>
+                <li>Custom SDC company rule packs</li>
                 <li>14-day no-questions-asked refund policy (<a href="./terms.html" style="color:var(--gold);">Terms &amp; Refunds</a>)</li>
               </ul>
             </div>
@@ -353,7 +375,7 @@
 
   <footer>
     <div class="wrap" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;">
-      <div>TimingLens v0.5.0 · Built by Zhiqiang Li · 100% Local Zero-Upload Architecture</div>
+      <div>TimingLens v0.5.1 · Built by Zhiqiang Li · 100% Local Zero-Upload Architecture</div>
       <div style="display:flex;gap:16px;">
         <a href="./privacy.html">Privacy Policy</a>
         <a href="./terms.html">Terms &amp; Refunds</a>
@@ -363,299 +385,6 @@
     </div>
   </footer>
 
-  <script type="module">
-    import { parseVcd, getVcdSnapshotAt, renderVcdSvg } from "./engine/vcd_parser.js";
-
-    const QUARTUS_DATA = {
-      dot4_comb: {
-        design: "dot4_comb", status: "VIOLATED", fmax: 79.09, wns: -2.644, tns: -35.478, whs: 3.438, delay: 13.002,
-        from: "a0[3]", to: "y[15]~reg0", baseRef: null,
-        note: "Unpipelined 4-lane combinational multiply-accumulate exceeds 10.000 ns clock window by 2.644 ns (Data Delay 13.002 ns).",
-        paths: [
-          { from: "a0[3]", to: "y[15]~reg0", delay: 13.002, slack: -2.644 },
-          { from: "a0[5]", to: "y[15]~reg0", delay: 12.948, slack: -2.590 },
-          { from: "a2[5]", to: "y[15]~reg0", delay: 12.897, slack: -2.539 },
-          { from: "a2[6]", to: "y[15]~reg0", delay: 12.849, slack: -2.491 },
-          { from: "a0[3]", to: "y[14]~reg0", delay: 12.832, slack: -2.474 }
-        ]
-      },
-      dot4_pipe1: {
-        design: "dot4_pipe1", status: "MET", fmax: 125.19, wns: 2.012, tns: 0.0, whs: 1.237, delay: 3.435,
-        from: "y[8]~reg0", to: "y[8]", baseRef: "dot4_comb",
-        note: "1-stage pipeline registers multiplier products (p0_q..p3_q): Fmax jumps +46.10 MHz (+58.3%), Setup WNS improves +4.656 ns, TNS drops to 0.000 ns!",
-        paths: [
-          { from: "y[8]~reg0", to: "y[8]", delay: 3.435, slack: 2.012 },
-          { from: "y[5]~reg0", to: "y[5]", delay: 3.435, slack: 2.012 },
-          { from: "y[9]~reg0", to: "y[9]", delay: 3.331, slack: 2.080 },
-          { from: "p2_q[3]", to: "y[15]~reg0", delay: 7.581, slack: 2.342 },
-          { from: "p2_q[1]", to: "y[15]~reg0", delay: 7.489, slack: 2.434 }
-        ]
-      },
-      dot4_pipe2: {
-        design: "dot4_pipe2", status: "MET", fmax: 106.18, wns: 0.582, tns: 0.0, whs: 0.396, delay: 4.822,
-        from: "y[12]~reg0", to: "y[12]", baseRef: "dot4_comb",
-        note: "2-stage pipeline closes 100 MHz cleanly (WNS +0.582 ns) and reveals real FPGA placement effect: output pin y[12] routing becomes the limiting arc (4.822 ns) instead of core logic.",
-        paths: [
-          { from: "y[12]~reg0", to: "y[12]", delay: 4.822, slack: 0.582 },
-          { from: "y[5]~reg0", to: "y[5]", delay: 3.331, slack: 2.069 },
-          { from: "y[0]~reg0", to: "y[0]", delay: 3.331, slack: 2.073 },
-          { from: "a0[6]", to: "p0_q[0]", delay: 7.127, slack: 2.949 },
-          { from: "a0[5]", to: "p0_q[0]", delay: 7.118, slack: 2.958 }
-        ]
-      },
-      dot8_comb: {
-        design: "dot8_comb", status: "VIOLATED", fmax: 72.94, wns: -3.710, tns: -49.973, whs: 2.123, delay: 13.634,
-        from: "aq4[0]", to: "y[15]~reg0", baseRef: null,
-        note: "8-lane combinational MAC widens the adder tree and pushes Slow 85C Data Delay to 13.634 ns (WNS -3.710 ns, TNS -49.973 ns).",
-        paths: [
-          { from: "aq4[0]", to: "y[15]~reg0", delay: 13.634, slack: -3.710 },
-          { from: "aq4[0]", to: "y[17]~reg0", delay: 13.454, slack: -3.531 },
-          { from: "bq4[0]", to: "y[15]~reg0", delay: 13.411, slack: -3.487 },
-          { from: "aq4[0]", to: "y[18]~reg0", delay: 13.373, slack: -3.451 },
-          { from: "aq7[0]", to: "y[15]~reg0", delay: 13.362, slack: -3.439 }
-        ]
-      },
-      dot8_pipe1: {
-        design: "dot8_pipe1", status: "MET", fmax: 103.97, wns: 0.382, tns: 0.0, whs: 0.570, delay: 9.514,
-        from: "pq5[1]", to: "y[18]~reg0", baseRef: "dot8_comb",
-        note: "1-stage pipeline on 8-lane MAC cuts critical data delay from 13.634 ns to 9.514 ns (-4.120 ns) and achieves 103.97 MHz (+31.03 MHz, WNS +4.092 ns).",
-        paths: [
-          { from: "pq5[1]", to: "y[18]~reg0", delay: 9.514, slack: 0.382 },
-          { from: "pq5[1]", to: "y[16]~reg0", delay: 9.529, slack: 0.394 },
-          { from: "pq7[0]", to: "y[18]~reg0", delay: 9.496, slack: 0.402 },
-          { from: "pq5[0]", to: "y[18]~reg0", delay: 9.473, slack: 0.423 },
-          { from: "pq6[0]", to: "y[18]~reg0", delay: 9.412, slack: 0.486 }
-        ]
-      }
-    };
-
-    function renderBarSvg(d) {
-      const w = 860, left = 225, right = 90, barW = w - left - right, rowH = 32, top = 46;
-      const h = top + d.paths.length * rowH + 22;
-      const maxV = Math.max(11.5, ...d.paths.map(p => p.delay * 1.08));
-      const pX = left + (10 / maxV) * barW;
-      const rows = d.paths.map((p, i) => {
-        const y = top + i * rowH;
-        const bw = Math.max(4, (p.delay / maxV) * barW);
-        const col = p.slack < 0 ? "#d9534f" : "#4fb37c";
-        return `<text x="12" y="${y + 17}" fill="#dce3ea" font-size="11">${p.from} -&gt; ${p.to}</text>
-          <rect x="${left}" y="${y + 4}" width="${barW}" height="19" fill="#191d21" rx="2"/>
-          <rect x="${left}" y="${y + 4}" width="${bw.toFixed(1)}" height="19" fill="${col}" rx="2"/>
-          <text x="${(left + Math.min(bw + 6, barW - 55)).toFixed(1)}" y="${y + 17}" fill="#e6eaee" font-size="10.5">${p.delay.toFixed(3)} ns</text>
-          <text x="${w - 10}" y="${y + 17}" text-anchor="end" fill="${p.slack < 0 ? "#ff7b72" : "#7ee787"}" font-size="11" font-weight="700">${p.slack > 0 ? "+" : ""}${p.slack.toFixed(3)} ns</text>`;
-      }).join("");
-      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" style="font-family:var(--mono);background:#111315;">
-        <text x="12" y="22" fill="#d49a3a" font-size="11.5" font-weight="700">SLOW 1200mV 85C SETUP PATHS · ${d.design} (EP4CE6F17C8)</text>
-        ${rows}
-        <line x1="${pX.toFixed(1)}" y1="${top - 8}" x2="${pX.toFixed(1)}" y2="${h - 14}" stroke="#d49a3a" stroke-width="1.5" stroke-dasharray="4 3"/>
-        <text x="${(pX + 4).toFixed(1)}" y="${top - 10}" fill="#d49a3a" font-size="10">10.0 ns (100 MHz)</text>
-      </svg>`;
-    }
-
-    function renderClosure(key) {
-      const d = QUARTUS_DATA[key];
-      const base = d.baseRef ? QUARTUS_DATA[d.baseRef] : null;
-      document.querySelectorAll("#closureTabs .tab-btn").forEach(b => b.classList.toggle("active", b.dataset.key === key));
-      document.getElementById("closureDiffBadge").textContent = base
-        ? `vs ${base.design}: ΔFmax +${(d.fmax - base.fmax).toFixed(2)} MHz · ΔWNS +${(d.wns - base.wns).toFixed(3)} ns`
-        : "Combinational baseline (no pipeline registers)";
-      document.getElementById("closureKpis").innerHTML = `
-        <div class="kpi"><div class="kpi-l">Status</div><div class="kpi-v ${d.status === "MET" ? "pos" : "neg"}">${d.status}</div></div>
-        <div class="kpi"><div class="kpi-l">Slow 85C Fmax</div><div class="kpi-v gold">${d.fmax.toFixed(2)} MHz</div></div>
-        <div class="kpi"><div class="kpi-l">Setup WNS</div><div class="kpi-v ${d.wns < 0 ? "neg" : "pos"}">${d.wns > 0 ? "+" : ""}${d.wns.toFixed(3)} ns</div></div>
-        <div class="kpi"><div class="kpi-l">Setup TNS</div><div class="kpi-v ${d.tns < 0 ? "neg" : "pos"}">${d.tns.toFixed(3)} ns</div></div>
-        <div class="kpi"><div class="kpi-l">Critical Delay</div><div class="kpi-v">${d.delay.toFixed(3)} ns</div></div>
-      `;
-      document.getElementById("closureSvg").innerHTML = renderBarSvg(d);
-      document.getElementById("closureNote").textContent = d.note;
-    }
-
-    document.querySelectorAll("#closureTabs .tab-btn").forEach(b => b.addEventListener("click", () => renderClosure(b.dataset.key)));
-    renderClosure("dot4_comb");
-
-    const VCD_SAMPLES = {
-      axis: `$timescale 1ns $end
-$scope module tb_axi_stream $end
-  $var wire 1 ! clk $end
-  $var wire 1 " rst_n $end
-  $scope module u_axis $end
-    $var wire 1 # tvalid $end
-    $var wire 1 $ tready $end
-    $var wire 16 % tdata [15:0] $end
-    $var wire 1 & tlast $end
-  $upscope $end
-$upscope $end
-$enddefinitions $end
-$dumpvars
-0!
-0"
-0#
-0$
-b0000000000000000 %
-0&
-$end
-#5
-1!
-#10
-0!
-1"
-#15
-1!
-#20
-0!
-1#
-1$
-b0000000010100101 %
-#25
-1!
-#30
-0!
-b0001001000110100 %
-#35
-1!
-#40
-0!
-0$
-b0010001101000101 %
-#45
-1!
-#50
-0!
-#55
-1!
-#60
-0!
-1$
-#65
-1!
-#70
-0!
-b1100101011111110 %
-1&
-#75
-1!
-#80
-0!
-0#
-0&
-b0000000000000000 %
-#85
-1!
-#90
-0!
-#95
-1!
-#100
-0!`,
-      cdc: `$timescale 1ns $end
-$scope module tb_cdc_fifo $end
-  $var wire 1 ! wr_clk $end
-  $var wire 1 " rd_clk $end
-  $scope module u_fifo $end
-    $var reg 4 # wr_ptr_gray [3:0] $end
-    $var reg 4 $ rd_ptr_gray [3:0] $end
-    $var wire 1 % full $end
-    $var wire 1 & empty $end
-  $upscope $end
-$upscope $end
-$enddefinitions $end
-$dumpvars
-0!
-0"
-b0000 #
-b0000 $
-0%
-1&
-$end
-#5
-1!
-#7
-1"
-#10
-0!
-b0001 #
-0&
-#14
-0"
-#15
-1!
-#20
-0!
-b0011 #
-#21
-1"
-b0001 $
-#25
-1!
-#28
-0"
-#30
-0!
-b0010 #
-#35
-1!
-1"
-b0011 $
-#40
-0!
-b0110 #
-#42
-0"
-#45
-1!
-#49
-1"
-b0010 $
-#50
-0!
-b0111 #
-#55
-1!
-#56
-0"
-#60
-0!
-b0101 #
-1%
-#63
-1"
-b0110 $
-0%
-#70
-0!
-0"
-#77
-1"
-b0111 $
-#91
-1"
-b0101 $
-1&
-#100
-0!`
-    };
-
-    let activeVcdKey = "axis";
-    let parsedVcd = parseVcd(VCD_SAMPLES.axis);
-    function renderHomeVcd() {
-      const t = Number(document.getElementById("homeVcdCursor").value);
-      const r = document.getElementById("homeVcdRadix").value;
-      document.getElementById("homeVcdTime").textContent = `${t} ${parsedVcd.timescale}`;
-      document.getElementById("homeVcdSvg").innerHTML = renderVcdSvg(parsedVcd, { width: 880, radix: r, cursorTime: t });
-      const snap = getVcdSnapshotAt(parsedVcd, t, r);
-      document.getElementById("homeVcdSnap").innerHTML = snap
-        .map(s => `<div class="vcd-pill"><span style="color:#8c96a1;">${s.name}:</span> <strong style="color:#d49a3a;">${s.formatted}</strong></div>`)
-        .join("");
-    }
-    document.querySelectorAll("#vcdSampleTabs .tab-btn").forEach(b => b.addEventListener("click", () => {
-      activeVcdKey = b.dataset.vcd;
-      document.querySelectorAll("#vcdSampleTabs .tab-btn").forEach(x => x.classList.toggle("active", x.dataset.vcd === activeVcdKey));
-      parsedVcd = parseVcd(VCD_SAMPLES[activeVcdKey]);
-      renderHomeVcd();
-    }));
-    document.getElementById("homeVcdCursor").addEventListener("input", renderHomeVcd);
-    document.getElementById("homeVcdRadix").addEventListener("change", renderHomeVcd);
-    renderHomeVcd();
-  </script>
+  <script type="module" src="./workbench.js"></script>
 </body>
 </html>

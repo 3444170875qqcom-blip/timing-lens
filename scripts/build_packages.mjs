@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * TimingLens v0.5.0 — Zero-Dependency Package & Store Asset Builder
+ * TimingLens v0.5.1 — Zero-Dependency Package & Store Asset Builder
  * Produces:
- *   - dist/timinglens-v0.5.0.vsix            (Valid OPC zip for VS Code Marketplace + Open VSX)
- *   - dist/timinglens-v0.5.0-chrome-edge.zip (MV3 package for Edge Add-ons + Chrome Web Store)
- *   - dist/timinglens-v0.5.0-firefox-amo.zip (Firefox AMO MV3 with sidebar_action + gecko id + data_collection_permissions)
+ *   - dist/timinglens-v0.5.1.vsix            (Valid OPC zip for VS Code Marketplace + Open VSX)
+ *   - dist/timinglens-v0.5.1-chrome-edge.zip (MV3 package for Edge Add-ons + Chrome Web Store)
+ *   - dist/timinglens-v0.5.1-firefox-amo.zip (Firefox AMO MV3 with sidebar_action + gecko id + data_collection_permissions)
  *   - dist/store_assets/*                    (5x 1280x800 PNGs + 1x 440x280 promo PNG)
  *   - Syncs src/lib/*.js into extension/lib/, landing/engine/, and vscode-extension/lib/
  */
@@ -141,6 +141,17 @@ function syncCoreLibs() {
   fs.copyFileSync(path.join(ROOT, "LICENSE"), path.join(VSC_DIR, "LICENSE"));
 }
 
+function buildWorkbenchSamples() {
+  const sampleDir = path.join(ROOT, "samples");
+  const names = fs.readdirSync(sampleDir).filter((name) => /\.(rpt|vcd|sdc|xdc)$/i.test(name)).sort();
+  const samples = Object.fromEntries(names.map((name) => {
+    const source = fs.readFileSync(path.join(sampleDir, name), "utf8").replace(/\r\n/g, "\n");
+    return [name, zlib.gzipSync(source, { level: 9 }).toString("base64")];
+  }));
+  const moduleText = `// Generated from samples/ by scripts/build_packages.mjs. Values are gzip-compressed base64.\nexport const samples = ${JSON.stringify(samples, null, 2)};\n`;
+  fs.writeFileSync(path.join(ROOT, "landing", "workbench_samples.js"), moduleText);
+}
+
 function generateIconsAndStoreAssets() {
   const pyScript = path.join(__dirname, "generate_assets.py");
   execFileSync("python", [pyScript], { stdio: "inherit" });
@@ -273,6 +284,7 @@ function buildBrowserZips() {
 function main() {
   fs.mkdirSync(DIST_DIR, { recursive: true });
   syncCoreLibs();
+  buildWorkbenchSamples();
   generateIconsAndStoreAssets();
   const vsixPath = buildVsix();
   const { edgePath, ffPath } = buildBrowserZips();

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * TimingLens v0.5.0 — Zero-Dependency Stdio JSON-RPC 2.0 MCP Server
+ * TimingLens — Zero-Dependency Stdio JSON-RPC 2.0 MCP Server
  * Exposes local tools for Claude Code, Cursor, Windsurf, Antigravity, and Codex:
  *   1. analyze_timing_report
  *   2. diff_timing_reports
@@ -20,7 +20,7 @@ import { diffReports, exportJsonSummary, exportMarkdownReport, exportSarif } fro
 
 const SERVER_INFO = {
   name: "timinglens-mcp",
-  version: "0.5.0",
+  version: JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version,
 };
 
 const TOOLS = [

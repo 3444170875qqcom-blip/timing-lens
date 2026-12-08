@@ -1,9 +1,12 @@
-"""Generate crisp TimingLens v0.5.0 icons (16/48/128) and 6 store assets (5x 1280x800 + 1x 440x280)."""
+"""Generate TimingLens icons (16/48/128) and 6 store assets (5x 1280x800 + 1x 440x280)."""
+import json
 import os
 import sys
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+with open(os.path.join(ROOT, "package.json"), encoding="utf-8") as package_file:
+    VERSION = json.load(package_file)["version"]
 EXT_ICONS = os.path.join(ROOT, "extension", "icons")
 VSC_MEDIA = os.path.join(ROOT, "vscode-extension", "media")
 ASSETS_DIR = os.path.join(ROOT, "dist", "store_assets")
@@ -85,7 +88,7 @@ def base_canvas(kicker, title, subtitle):
     d.line([0, 68, 1280, 68], fill=LINE, width=2)
     d.rectangle([38, 24, 58, 44], outline=GOLD, width=3)
     d.polygon([(38, 24), (58, 24), (38, 44)], fill=GOLD)
-    d.text((70, 22), "TimingLens v0.5.0", font=load_font(22, bold=True, mono=True), fill=INK)
+    d.text((70, 22), f"TimingLens v{VERSION}", font=load_font(22, bold=True, mono=True), fill=INK)
     d.text((905, 25), "100% LOCAL · ZERO CLOUD UPLOAD", font=load_font(16, bold=True, mono=True), fill=GOLD)
 
     d.text((48, 92), kicker.upper(), font=load_font(15, bold=True, mono=True), fill=GOLD)
@@ -280,7 +283,7 @@ def make_slide_5():
         "Gate PR timing regressions with exit-code enforcement and connect MCP directly to Claude/Cursor/Codex.",
     )
     cards = [
-        ("VS CODE & OPEN VSX", "timinglens-v0.5.0.vsix", ["Right-click .rpt / .vcd / .sdc", "Interactive WNS & Fmax Webview", "Before/After report diff panel", "Zero external npm runtime deps"]),
+        ("VS CODE & OPEN VSX", f"timinglens-v{VERSION}.vsix", ["Right-click .rpt / .vcd / .sdc", "Interactive WNS & Fmax Webview", "Before/After report diff panel", "Zero external npm runtime deps"]),
         ("CLI & GITHUB ACTION", "timinglens ci-gate", ["Exits code 1 when WNS < threshold", "Writes GitHub Job Summary MD", "Exports waterfall & VCD SVGs", "Runs in < 30 ms in CI containers"]),
         ("STDIO MCP SERVER", "timinglens-mcp", ["analyze_timing_report", "diff_timing_reports", "inspect_vcd (cursor + SVG)", "lint_sdc (CDC + false paths)"]),
     ]

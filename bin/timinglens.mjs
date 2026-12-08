@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * TimingLens v0.5.0 CLI — Zero-dependency local STA / VCD / SDC / CI-Gate tool
+ * TimingLens CLI — Zero-dependency local STA / VCD / SDC / CI-Gate tool
  *
  * Commands:
  *   timinglens analyze <file.rpt> [--json] [--md] [--svg <out.svg>]
@@ -23,6 +23,8 @@ import {
   exportJsonSummary,
   exportSarif,
 } from "../src/lib/analyzer.js";
+
+const { version } = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 
 function parseArgs(argv) {
   const pos = [];
@@ -68,7 +70,7 @@ function writeSarif(outputPath, report, lint) {
 }
 
 function printHelp() {
-  console.log(`TimingLens v0.5.0 — Zero-Upload FPGA & ASIC Timing/VCD/SDC Analyzer
+  console.log(`TimingLens v${version} — Zero-Upload FPGA & ASIC Timing/VCD/SDC Analyzer
 
 Usage:
   timinglens analyze <file.rpt> [--json] [--md] [--svg out.svg]
@@ -112,7 +114,7 @@ function main() {
       console.log(exportMarkdownReport(report));
     } else {
       const s = report.summary;
-      console.log(`TimingLens v0.5.0 — ${report.designName} [${s.status}]`);
+      console.log(`TimingLens v${version} — ${report.designName} [${s.status}]`);
       console.log(`  Vendor : ${report.vendorLabel} (${report.toolVersion})`);
       console.log(`  Device : ${report.device}`);
       console.log(`  WNS    : ${s.wns !== null ? `${s.wns.toFixed(3)} ns` : "N/A"}  |  TNS : ${s.tns !== null ? `${s.tns.toFixed(3)} ns` : "N/A"}`);

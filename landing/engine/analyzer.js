@@ -272,13 +272,15 @@ export function diagnoseBottlenecks(report) {
  */
 export function exportCriticalPathSvg(report, opts = {}) {
   const width = opts.width || 880;
-  const setupPaths = (report.paths || []).filter((p) => p.type === "setup");
+  const pathType = opts.pathType ?? "setup";
+  const paths = (report.paths || []).filter((p) => p.type === pathType);
   const primaryCorner = report.corners?.[0]?.name || null;
-  const topPaths = setupPaths
-    .filter((p) => !primaryCorner || p.corner === primaryCorner)
-    .slice(0, opts.maxPaths || 8);
+  const cornerPaths = paths.filter((p) => p.corner === primaryCorner);
+  const topPaths = (cornerPaths.length ? cornerPaths : paths).slice(0, opts.maxPaths || 8);
 
-  const worst = topPaths[0] || setupPaths[0];
+  const worst = pathType !== "setup" && report.criticalPath?.type === pathType
+    ? report.criticalPath
+    : topPaths[0];
   const hasStages = worst && Array.isArray(worst.stages) && worst.stages.length > 0;
 
   if (hasStages) {
@@ -344,7 +346,7 @@ export function exportCriticalPathSvg(report, opts = {}) {
   const out = [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" style="background:#111315;font-family:'JetBrains Mono',Consolas,monospace;">`,
     `<rect x="0" y="0" width="${width}" height="48" fill="#191d21"/>`,
-    `<text x="16" y="21" fill="#d49a3a" font-size="12" font-weight="700">TOP SETUP PATHS · ${escapeXml(report.designName)} · ${escapeXml(report.device)}</text>`,
+    `<text x="16" y="21" fill="#d49a3a" font-size="12" font-weight="700">TOP ${escapeXml(pathType.toUpperCase())} PATHS · ${escapeXml(report.designName)} · ${escapeXml(report.device)}</text>`,
     `<text x="16" y="38" fill="#9aa4af" font-size="10.5">Status: ${report.summary.status} · WNS: ${fmtSigned(report.summary.wns, "ns")} · Fmax: ${report.summary.fmaxMhz ?? "N/A"} MHz · Clock Period: ${period.toFixed(3)} ns</text>`,
   ];
 
@@ -370,7 +372,7 @@ export function exportCriticalPathSvg(report, opts = {}) {
   out.push(
     `<line x1="${periodX.toFixed(1)}" y1="${topPad - 6}" x2="${periodX.toFixed(1)}" y2="${height - 26}" stroke="#d49a3a" stroke-width="1.5" stroke-dasharray="4 3"/>`,
     `<text x="${(periodX + 4).toFixed(1)}" y="${topPad - 8}" fill="#d49a3a" font-size="9.5">Period ${period.toFixed(1)} ns</text>`,
-    `<text x="16" y="${height - 10}" fill="#8c96a1" font-size="10">Corner: ${escapeXml(primaryCorner || "Default")} · Generated locally by TimingLens v0.5.0</text>`,
+    `<text x="16" y="${height - 10}" fill="#8c96a1" font-size="10">Corner: ${escapeXml(primaryCorner || "Default")} · Generated locally by TimingLens</text>`,
     `</svg>`
   );
   return out.join("\n");

@@ -1,4 +1,4 @@
-# TimingLens v0.5.0
+# TimingLens v0.5.1
 
 **Zero-upload, zero-dependency FPGA & ASIC Static Timing Analysis (Quartus, Vivado, OpenSTA, and nextpnr), IEEE 1364 `.vcd` Waveform Viewer, SDC/XDC Constraint Linter, Stdio MCP Server, and CI Regression Gate.**
 
@@ -16,8 +16,8 @@ Part of **SiliconSuite** alongside [SiliconLens](https://3444170875qqcom-blip.gi
 
 ## Distribution Surfaces
 - **Pure ESM Core (`src/lib/`)**: `sta_parser.js`, `vcd_parser.js`, `sdc_lint.js`, `analyzer.js` — zero external npm dependencies.
-- **VS Code & Open VSX (`dist/timinglens-v0.5.0.vsix`)**: Right-click any `.rpt`, `.vcd`, `.sdc`, or `.xdc` file for interactive Webview waterfalls, diff tables, waveforms, and lint panels.
-- **Edge Add-ons & Firefox AMO (`dist/timinglens-v0.5.0-chrome-edge.zip`, `dist/timinglens-v0.5.0-firefox-amo.zip`)**: Side Panel extension with drag-drop and one-click "Analyze Page" on raw GitHub/CI timing logs.
+- **VS Code & Open VSX (`dist/timinglens-v0.5.1.vsix`)**: Right-click any `.rpt`, `.vcd`, `.sdc`, or `.xdc` file for interactive Webview waterfalls, diff tables, waveforms, and lint panels.
+- **Edge Add-ons & Firefox AMO (`dist/timinglens-v0.5.1-chrome-edge.zip`, `dist/timinglens-v0.5.1-firefox-amo.zip`)**: Side Panel extension with drag-drop and one-click "Analyze Page" on raw GitHub/CI timing logs.
 - **CLI (`bin/timinglens.mjs`)** supports `analyze`, `diff`, `vcd`, `sdc-lint` (alias `lint-sdc`), and `ci-gate`.
 - **MCP Server (`bin/timinglens-mcp.mjs`)** exposes `analyze_timing_report`, `diff_timing_reports`, `inspect_vcd`, `lint_sdc`, and `timinglens_export_sarif` over stdio.
 - **GitHub Marketplace Action (`action.yml`)** writes a Markdown job summary and accepts an optional `sarif` output path. A subsequent workflow step can submit the file to GitHub Code Scanning.
