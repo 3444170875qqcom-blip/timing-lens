@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:05.000
+Timing failed again. The why is buried in a report you can't upload anywhere.
+
+00:00:05.000 --> 00:00:12.000
+TimingLens parses Quartus, Vivado, OpenSTA and nextpnr reports in the browser and draws the critical path.
+
+00:00:12.000 --> 00:00:19.000
+Real Cyclone IV build. Combinational: 79.09 megahertz. One pipeline stage: 125.19. That's 58.3 percent.
+
+00:00:19.000 --> 00:00:25.000
+Open a VCD, scrub the waveform, lint your SDC, and copy SARIF for code review.
+
+00:00:25.000 --> 00:00:31.000
+In CI, the ci-gate command exits with code one when setup slack drops below your limit.
+
+00:00:31.000 --> 00:00:35.000
+VS Code Marketplace, Edge and Firefox. MIT core. Zero uploads.
