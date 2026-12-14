@@ -562,5 +562,41 @@ test("MCP SARIF tool combines local timing and inline lint findings", () => {
   assert.deepEqual(findings.map((r) => r.ruleId), ["STA_SETUP", "SDC005", "SDC002"]);
 });
 
+test("diffReports marks MET -> VIOLATED (hold regression despite higher WNS) as REGRESSED", () => {
+  const baseText = fs.readFileSync(path.join(ROOT, "samples/vivado_artix7_spi.rpt"), "utf8");
+  const headText = baseText.replace(
+    /1\.842\s+0\.000\s+0\s+1428\s+0\.118\s+0\.000\s+0\s+1428/,
+    "2.010        0.000                      0                 1428       -0.110       -0.330                      3                 1428"
+  );
+  const base = parseTimingReport(baseText, { fileName: "base.rpt" });
+  const head = parseTimingReport(headText, { fileName: "head.rpt" });
+  assert.equal(base.summary.status, "MET");
+  assert.equal(head.summary.status, "VIOLATED");
+  assert.equal(head.summary.setupFailingEndpoints, 0);
+  assert.equal(head.summary.holdFailingEndpoints, 3);
+  const diff = diffReports(base, head);
+  assert.equal(diff.verdict, "REGRESSED");
+});
+
+test("Chrome extension manifest v0.5.2 omits unused storage permission", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "extension/manifest.json"), "utf8"));
+  assert.equal(manifest.version, "0.5.2");
+  assert.ok(!manifest.permissions.includes("storage"));
+  assert.deepEqual(manifest.permissions, ["sidePanel", "activeTab", "scripting"]);
+});
+
+test("MCP query_vcd_events detects x/z glitches and exact transition timestamps", () => {
+  const mcp = path.join(ROOT, "bin", "timinglens-mcp.mjs");
+  const vcdText = "$timescale 1ns $end\n$scope module tb $end\n$var wire 1 ! clk $end\n$var wire 4 \" bus $end\n$upscope $end\n$enddefinitions $end\n#0\n0!\nb0000 \"\n#10\n1!\nbx01z \"\n#20\n0!\nb1010 \"\n";
+  const input = JSON.stringify({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "query_vcd_events", arguments: { content: vcdText, detect_xz: true } } }) + "\n";
+  const run = spawnSync(process.execPath, [mcp], { cwd: ROOT, input, encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  const res = JSON.parse(JSON.parse(run.stdout).result.content[0].text);
+  assert.equal(res.xzEventCount, 1);
+  assert.equal(res.xzEvents[0].time, 10);
+  assert.equal(res.xzEvents[0].signal, "tb.bus");
+  assert.equal(res.xzEvents[0].to, "x01z");
+});
+
 console.log(`\nSummary: ${passed} passed, ${failed} failed.`);
 if (failed > 0) process.exit(1);

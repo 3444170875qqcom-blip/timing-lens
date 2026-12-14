@@ -2,13 +2,12 @@
   "manifest_version": 3,
   "name": "TimingLens — Local FPGA STA & VCD Panel",
   "short_name": "TimingLens",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Local Quartus, Vivado, OpenSTA & nextpnr timing reports, VCD waveforms, timing diffs & SDC/XDC linting.",
   "permissions": [
     "sidePanel",
     "activeTab",
-    "scripting",
-    "storage"
+    "scripting"
   ],
   "side_panel": {
     "default_path": "sidepanel.html"

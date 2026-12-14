@@ -61,9 +61,26 @@ export function diffReports(baseReport, headReport) {
       : null;
 
   let verdict = "UNCHANGED";
-  if (deltaWns !== null) {
-    if (deltaWns > 0.005 || (bSum.status === "VIOLATED" && hSum.status === "MET")) verdict = "IMPROVED";
-    else if (deltaWns < -0.005 || (bSum.status === "MET" && hSum.status === "VIOLATED")) verdict = "REGRESSED";
+  const statusRegressed = bSum.status === "MET" && hSum.status === "VIOLATED";
+  const statusFixed = bSum.status === "VIOLATED" && hSum.status === "MET";
+  const holdViolatedWorse =
+    hSum.whs !== null &&
+    hSum.whs !== undefined &&
+    hSum.whs < 0 &&
+    (bSum.whs === null || bSum.whs === undefined || hSum.whs < bSum.whs - 0.005);
+
+  if (statusRegressed || holdViolatedWorse) {
+    verdict = "REGRESSED";
+  } else if (statusFixed) {
+    verdict = "IMPROVED";
+  } else if (deltaWns !== null) {
+    if (deltaWns < -0.005) verdict = "REGRESSED";
+    else if (deltaWns > 0.005) verdict = "IMPROVED";
+    else if (deltaWhs !== null && deltaWhs < -0.005) verdict = "REGRESSED";
+    else if (deltaWhs !== null && deltaWhs > 0.005) verdict = "IMPROVED";
+  } else if (deltaWhs !== null) {
+    if (deltaWhs < -0.005) verdict = "REGRESSED";
+    else if (deltaWhs > 0.005) verdict = "IMPROVED";
   } else if (deltaFmaxMhz !== null) {
     if (deltaFmaxMhz > 0.05) verdict = "IMPROVED";
     else if (deltaFmaxMhz < -0.05) verdict = "REGRESSED";

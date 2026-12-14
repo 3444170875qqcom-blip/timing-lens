@@ -92,6 +92,23 @@ const TOOLS = [
       anyOf: ["report_path", "report_content", "sdc_path", "sdc_content"].map((key) => ({ required: [key] })),
     },
   },
+  {
+    name: "query_vcd_events",
+    description:
+      "Deterministically scan an IEEE 1364 .vcd waveform locally for exact x/z unknown/high-Z glitches and signal transition timestamps within an optional time window (avoids LLM waveform hallucination).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: { type: "string", description: "Path to local .vcd file." },
+        content: { type: "string", description: "Raw VCD text (used if path is omitted)." },
+        signal: { type: "string", description: "Optional signal name or fullPath substring filter (case-insensitive)." },
+        detect_xz: { type: "boolean", description: "Include all x/z unknown or high-impedance state transitions (default true)." },
+        start_time: { type: "number", description: "Optional inclusive start timestamp." },
+        end_time: { type: "number", description: "Optional inclusive end timestamp." },
+        limit: { type: "number", description: "Maximum transitions returned (default 100, max 500)." },
+      },
+    },
+  },
 ];
 
 function loadText(filePath, content, label) {
@@ -177,6 +194,55 @@ function handleToolCall(name, args = {}) {
     }
     if (!report && !lint) throw new Error("Supply a timing report or SDC/XDC constraints.");
     return { content: [{ type: "text", text: JSON.stringify(exportSarif(report, lint), null, 2) }] };
+  }
+
+  if (name === "query_vcd_events") {
+    const { text } = loadText(args.path, args.content, "vcd");
+    const vcd = parseVcd(text);
+    const filter = typeof args.signal === "string" && args.signal.trim() ? args.signal.trim().toLowerCase() : null;
+    const detectXz = args.detect_xz !== false;
+    const startT = typeof args.start_time === "number" && Number.isFinite(args.start_time) ? args.start_time : -Infinity;
+    const endT = typeof args.end_time === "number" && Number.isFinite(args.end_time) ? args.end_time : Infinity;
+    const limit = Math.max(1, Math.min(500, Number.isFinite(args.limit) ? Math.floor(args.limit) : 100));
+
+    const matchedSignals = vcd.signals.filter((s) =>
+      !filter || s.fullPath.toLowerCase().includes(filter) || s.name.toLowerCase().includes(filter)
+    );
+    const xzEvents = [];
+    const transitions = [];
+    for (const sig of matchedSignals) {
+      for (let i = 0; i < sig.transitions.length; i++) {
+        const tr = sig.transitions[i];
+        if (tr.time < startT || tr.time > endT) continue;
+        const prev = i > 0 ? sig.transitions[i - 1].value : null;
+        if (detectXz && /[xz]/i.test(String(tr.value))) {
+          xzEvents.push({ time: tr.time, signal: sig.fullPath, width: sig.width, from: prev, to: tr.value });
+        }
+        transitions.push({ time: tr.time, signal: sig.fullPath, width: sig.width, from: prev, to: tr.value });
+      }
+    }
+    xzEvents.sort((a, b) => a.time - b.time);
+    transitions.sort((a, b) => a.time - b.time);
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify(
+            {
+              timescale: vcd.timescale,
+              window: { startTime: vcd.startTime, endTime: vcd.endTime },
+              matchedSignals: matchedSignals.map((s) => s.fullPath),
+              xzEventCount: xzEvents.length,
+              xzEvents: xzEvents.slice(0, limit),
+              totalTransitionsInWindow: transitions.length,
+              transitions: transitions.slice(0, limit),
+            },
+            null,
+            2
+          ),
+        },
+      ],
+    };
   }
 
   throw new Error(`Unknown tool: ${name}`);

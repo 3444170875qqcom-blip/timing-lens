@@ -76,6 +76,7 @@ Usage:
   timinglens analyze <file.rpt> [--json] [--md] [--svg out.svg]
   timinglens diff <base.rpt> <head.rpt> [--json] [--md]
   timinglens vcd <file.vcd> [--svg out.svg] [--radix hex|bin|dec] [--at <time>] [--json]
+  timinglens vcd-events <file.vcd> [--signal <name>] [--no-xz] [--start <t>] [--end <t>] [--limit <n>] [--json]
   timinglens sdc-lint <file.sdc> [--json] [--sarif <out.sarif>]  (alias: lint-sdc)
   timinglens ci-gate <file.rpt> --min-wns <ns> [--min-whs <ns>] [--base <base.rpt>] [--summary <file.md>] [--sarif <out.sarif>]
 `);
@@ -93,6 +94,46 @@ function main() {
   if ((cmd === "ci-gate" || cmd === "sdc-lint" || cmd === "lint-sdc") && (flags.sarif === true || flags.sarif === "")) {
     console.error("Error: --sarif requires an output path.");
     process.exit(2);
+  }
+
+  if (cmd === "vcd-events") {
+    if (!pos[1]) {
+      console.error("Usage: timinglens vcd-events <file.vcd> [--signal <name>] [--no-xz] [--start <t>] [--end <t>] [--limit <n>] [--json]");
+      process.exit(2);
+    }
+    const { text } = readInput(pos[1]);
+    const vcd = parseVcd(text);
+    const filter = typeof flags.signal === "string" && flags.signal.trim() ? flags.signal.trim().toLowerCase() : null;
+    const detectXz = !flags["no-xz"];
+    const startT = flags.start !== undefined ? Number(flags.start) : -Infinity;
+    const endT = flags.end !== undefined ? Number(flags.end) : Infinity;
+    const limit = Math.max(1, Math.min(500, flags.limit !== undefined ? Number(flags.limit) : 100));
+    const matched = vcd.signals.filter((s) => !filter || s.fullPath.toLowerCase().includes(filter) || s.name.toLowerCase().includes(filter));
+    const xzEvents = [];
+    const transitions = [];
+    for (const sig of matched) {
+      for (let i = 0; i < sig.transitions.length; i++) {
+        const tr = sig.transitions[i];
+        if (tr.time < startT || tr.time > endT) continue;
+        const prev = i > 0 ? sig.transitions[i - 1].value : null;
+        if (detectXz && /[xz]/i.test(String(tr.value))) {
+          xzEvents.push({ time: tr.time, signal: sig.fullPath, width: sig.width, from: prev, to: tr.value });
+        }
+        transitions.push({ time: tr.time, signal: sig.fullPath, width: sig.width, from: prev, to: tr.value });
+      }
+    }
+    xzEvents.sort((a, b) => a.time - b.time);
+    transitions.sort((a, b) => a.time - b.time);
+    console.log(JSON.stringify({
+      timescale: vcd.timescale,
+      window: { startTime: vcd.startTime, endTime: vcd.endTime },
+      matchedSignals: matched.map((s) => s.fullPath),
+      xzEventCount: xzEvents.length,
+      xzEvents: xzEvents.slice(0, limit),
+      totalTransitionsInWindow: transitions.length,
+      transitions: transitions.slice(0, limit),
+    }, null, 2));
+    return;
   }
 
   if (cmd === "analyze") {

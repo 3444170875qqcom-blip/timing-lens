@@ -182,14 +182,37 @@ function switchTab(tabName) {
   document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${tabName}`));
 }
 
+function clearStaView(message) {
+  currentReport = null;
+  document.getElementById("staSummary").innerHTML = "";
+  document.getElementById("staWaterfall").innerHTML = "";
+  document.getElementById("staDiags").innerHTML = "";
+  document.getElementById("staCorners").innerHTML = "";
+  document.getElementById("staPaths").innerHTML = "";
+  if (message) setStatus(message);
+}
+
 function renderSta(report) {
   currentReport = report;
-  const s = report.summary;
+  const s = report.summary || {};
+  const holdFailCount =
+    s.holdFailingEndpoints !== undefined
+      ? s.holdFailingEndpoints
+      : (report.paths || []).some((p) => p.type === "hold")
+        ? (report.paths || []).filter((p) => p.type === "hold" && p.slack !== null && p.slack < 0).length
+        : (s.whs !== null && s.whs !== undefined && s.whs < 0 ? null : 0);
+  const setupFailLabel = `${s.setupFailingEndpoints ?? s.failingEndpoints ?? 0} setup fail`;
+  const holdFailLabel = holdFailCount === null ? "hold fail: N/A" : `${holdFailCount} hold fail`;
+  const wnsText = s.wns !== null && s.wns !== undefined ? s.wns.toFixed(3) : "N/A";
+  const tnsText = s.tns !== null && s.tns !== undefined ? s.tns.toFixed(3) : "N/A";
+  const whsText = s.whs !== null && s.whs !== undefined ? `${s.whs.toFixed(3)} ns` : "N/A";
+  const fmaxText = s.fmaxMhz !== null && s.fmaxMhz !== undefined ? `${s.fmaxMhz.toFixed(2)} MHz` : "N/A";
+
   document.getElementById("staSummary").innerHTML = `
-    <div class="mcard"><div class="mcard-lbl">Design / Status</div><div class="mcard-val ${s.status === "MET" ? "pos" : "neg"}">${esc(report.designName)} · ${esc(s.status)}</div></div>
-    <div class="mcard"><div class="mcard-lbl">Worst Fmax</div><div class="mcard-val gold">${s.fmaxMhz !== null ? s.fmaxMhz.toFixed(2) + " MHz" : "N/A"}</div></div>
-    <div class="mcard"><div class="mcard-lbl">Setup WNS / TNS</div><div class="mcard-val ${s.wns < 0 ? "neg" : "pos"}">${s.wns !== null ? s.wns.toFixed(3) : "—"} / ${s.tns !== null ? s.tns.toFixed(3) : "—"} ns</div></div>
-    <div class="mcard"><div class="mcard-lbl">Hold WHS / Failing</div><div class="mcard-val">${s.whs !== null ? s.whs.toFixed(3) + " ns" : "—"} · ${s.failingEndpoints} fail</div></div>
+    <div class="mcard"><div class="mcard-lbl">Design / Status</div><div class="mcard-val ${s.status === "MET" ? "pos" : s.status === "VIOLATED" ? "neg" : "gold"}">${esc(report.designName)} · ${esc(s.status)}</div></div>
+    <div class="mcard"><div class="mcard-lbl">Worst Fmax</div><div class="mcard-val gold">${fmaxText}</div></div>
+    <div class="mcard"><div class="mcard-lbl">Setup WNS / TNS</div><div class="mcard-val ${s.wns !== null && s.wns < 0 ? "neg" : s.wns !== null ? "pos" : ""}">${wnsText} / ${tnsText} ns · ${esc(setupFailLabel)}</div></div>
+    <div class="mcard"><div class="mcard-lbl">Hold WHS / Failing</div><div class="mcard-val ${s.whs !== null && s.whs < 0 ? "neg" : s.whs !== null ? "pos" : ""}">${whsText} · ${esc(holdFailLabel)}</div></div>
   `;
   document.getElementById("staWaterfall").innerHTML = exportCriticalPathSvg(report, { width: 640, maxPaths: 6 });
 
@@ -206,7 +229,7 @@ function renderSta(report) {
       corners
         .map(
           (c) =>
-            `<tr><td>${esc(c.name)}</td><td class="num">${c.fmaxMhz !== null ? c.fmaxMhz.toFixed(2) : "—"}</td><td class="num ${c.wns < 0 ? "neg" : "pos"}">${c.wns !== null ? c.wns.toFixed(3) : "—"}</td><td class="num">${c.whs !== null ? c.whs.toFixed(3) : "—"}</td></tr>`
+            `<tr><td>${esc(c.name)}</td><td class="num">${c.fmaxMhz !== null && c.fmaxMhz !== undefined ? c.fmaxMhz.toFixed(2) : "—"}</td><td class="num ${c.wns !== null && c.wns < 0 ? "neg" : c.wns !== null ? "pos" : ""}">${c.wns !== null && c.wns !== undefined ? c.wns.toFixed(3) : "—"}</td><td class="num ${c.whs !== null && c.whs < 0 ? "neg" : ""}">${c.whs !== null && c.whs !== undefined ? c.whs.toFixed(3) : "—"}</td></tr>`
         )
         .join("") +
       `</tbody></table>`
@@ -216,15 +239,18 @@ function renderSta(report) {
   document.getElementById("staPaths").innerHTML = setups.length
     ? `<div class="sec-h">Top Setup Paths</div><table><thead><tr><th class="num">Slack</th><th>From → To</th><th class="num">Delay</th></tr></thead><tbody>` +
       setups
-        .map(
-          (p) =>
-            `<tr><td class="num ${p.slack < 0 ? "neg" : "pos"}">${p.slack.toFixed(3)}</td><td>${esc(p.from)} → ${esc(p.to)}</td><td class="num">${p.dataDelay !== null ? p.dataDelay.toFixed(3) : "—"}</td></tr>`
-        )
+        .map((p) => {
+          const hasSlack = p.slack !== null && p.slack !== undefined && Number.isFinite(p.slack);
+          const slackCls = hasSlack ? (p.slack < 0 ? "neg" : "pos") : "";
+          const slackStr = hasSlack ? p.slack.toFixed(3) : "N/A";
+          const delayStr = p.dataDelay !== null && p.dataDelay !== undefined && Number.isFinite(p.dataDelay) ? p.dataDelay.toFixed(3) : "—";
+          return `<tr><td class="num ${slackCls}">${slackStr}</td><td>${esc(p.from)} → ${esc(p.to)}</td><td class="num">${delayStr}</td></tr>`;
+        })
         .join("") +
       `</tbody></table>`
     : "";
 
-  setStatus(`Parsed ${report.vendorLabel}: ${report.designName} (${s.status}, WNS ${s.wns} ns, Fmax ${s.fmaxMhz ?? "N/A"} MHz)`);
+  setStatus(`Parsed ${report.vendorLabel}: ${report.designName} (${s.status}, WNS ${wnsText} ns, Fmax ${fmaxText})`);
 }
 
 function renderDiff() {
@@ -285,25 +311,54 @@ function renderSdcPanel(text) {
 }
 
 function routeInput(text, fileName = "pasted.txt") {
-  const lower = fileName.toLowerCase();
-  if (lower.endsWith(".vcd") || /\$enddefinitions\s+\$end/i.test(text)) {
-    currentVcd = parseVcd(text);
-    document.getElementById("vcdCursor").value = String(Math.round((currentVcd.startTime + currentVcd.endTime) / 2));
-    renderVcdPanel();
-    switchTab("vcd");
-    setStatus(`Loaded VCD: ${fileName} (${currentVcd.signals.length} signals)`);
-    return;
+  try {
+    const raw = String(text ?? "");
+    const lower = fileName.toLowerCase();
+    if (lower.endsWith(".vcd") || /\$enddefinitions\s+\$end/i.test(raw)) {
+      const parsedVcd = parseVcd(raw);
+      if (!parsedVcd.signals || parsedVcd.signals.length === 0) {
+        currentVcd = null;
+        document.getElementById("vcdSvg").innerHTML = "";
+        document.getElementById("vcdTable").innerHTML = "";
+        switchTab("vcd");
+        setStatus(`No valid VCD signals found in ${fileName}.`);
+        return;
+      }
+      currentVcd = parsedVcd;
+      const cursorEl = document.getElementById("vcdCursor");
+      cursorEl.min = String(currentVcd.startTime);
+      cursorEl.max = String(Math.max(currentVcd.startTime + 1, currentVcd.endTime));
+      cursorEl.value = String(Math.round((currentVcd.startTime + currentVcd.endTime) / 2));
+      renderVcdPanel();
+      switchTab("vcd");
+      setStatus(`Loaded VCD: ${fileName} (${currentVcd.signals.length} signals)`);
+      return;
+    }
+    if (lower.endsWith(".sdc") || lower.endsWith(".xdc") || (/create_clock\b/.test(raw) && !/TimeQuest|Vivado|Startpoint:|nextpnr/i.test(raw))) {
+      document.getElementById("sdcInput").value = raw;
+      renderSdcPanel(raw);
+      switchTab("sdc");
+      setStatus(`Linted SDC/XDC: ${fileName}`);
+      return;
+    }
+    const report = parseTimingReport(raw, { fileName });
+    const s = report.summary || {};
+    const hasMetrics =
+      s.wns !== null ||
+      s.whs !== null ||
+      s.fmaxMhz !== null ||
+      (report.paths && report.paths.length > 0) ||
+      (report.clocks && report.clocks.length > 0);
+    if (!hasMetrics) {
+      clearStaView(`Unrecognized timing report in ${fileName}. Drop a Quartus, Vivado, OpenSTA, or nextpnr report.`);
+      switchTab("sta");
+      return;
+    }
+    renderSta(report);
+    switchTab("sta");
+  } catch (err) {
+    clearStaView(`Parse error in ${fileName}: ${err?.message || String(err)}`);
   }
-  if (lower.endsWith(".sdc") || lower.endsWith(".xdc") || (/create_clock\b/.test(text) && !/TimeQuest|Vivado|Startpoint:/i.test(text))) {
-    document.getElementById("sdcInput").value = text;
-    renderSdcPanel(text);
-    switchTab("sdc");
-    setStatus(`Linted SDC/XDC: ${fileName}`);
-    return;
-  }
-  const report = parseTimingReport(text, { fileName });
-  renderSta(report);
-  switchTab("sta");
 }
 
 // Wire UI events
@@ -371,21 +426,44 @@ document.getElementById("btnAnalyzePage").addEventListener("click", async () => 
     const injected = await api.scripting.executeScript({
       target: { tabId: tab.id },
       func: () => {
-        const pre = document.querySelector("pre");
+        const MAX_CHARS = 5_000_000;
+        const pres = [...document.querySelectorAll("pre")];
+        let bestText = "";
+        if (pres.length > 0) {
+          for (const el of pres) {
+            const t = el.innerText || "";
+            if (t.length > bestText.length) bestText = t;
+          }
+        } else {
+          bestText = document.body?.innerText || "";
+        }
+        const totalLength = bestText.length;
+        const truncated = totalLength > MAX_CHARS;
         return {
           title: document.title || location.pathname.split("/").pop() || "page.rpt",
-          text: (pre ? pre.innerText : document.body?.innerText || "").slice(0, 500000),
+          text: truncated ? "" : bestText,
+          totalLength,
+          truncated,
+          preCount: pres.length,
         };
       },
     });
     const res = injected?.[0]?.result;
+    if (res?.truncated) {
+      clearStaView(
+        `Page log is ${(res.totalLength / 1e6).toFixed(2)}M chars (exceeds 5M Analyze Page limit). Download the full report and drop it here so results are never truncated.`
+      );
+      return;
+    }
     if (res?.text && res.text.trim().length > 20) {
       routeInput(res.text, res.title);
     } else {
       setStatus("Active page did not contain readable timing/VCD/SDC text.");
     }
   } catch (err) {
-    setStatus(`Cannot read active tab (${err?.message || "restricted page"}). Drop a file instead.`);
+    setStatus(
+      `Cannot read active tab (${err?.message || "tab not granted"}). Click the TimingLens toolbar icon while on the target tab to grant activeTab access, or drop a local file.`
+    );
   }
 });
 

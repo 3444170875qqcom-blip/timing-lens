@@ -410,6 +410,7 @@ function parseVivado(text, opts = {}) {
   let wns = null;
   let tns = null;
   let failingEndpoints = 0;
+  let holdFailingEndpoints = null;
   let whs = null;
   let ths = null;
 
@@ -426,6 +427,7 @@ function parseVivado(text, opts = {}) {
       failingEndpoints = toNum(fields[2]) ?? 0;
       whs = toNum(fields[4]);
       ths = toNum(fields[5]);
+      holdFailingEndpoints = fields.length >= 7 ? toNum(fields[6]) : null;
       break;
     }
   }
@@ -580,6 +582,10 @@ function parseVivado(text, opts = {}) {
   if (tns === null) tns = round3(setupPaths.filter((p) => p.slack < 0).reduce((a, p) => a + p.slack, 0));
   if (ths === null) ths = round3(holdPaths.filter((p) => p.slack < 0).reduce((a, p) => a + p.slack, 0));
   if (failingEndpoints === 0) failingEndpoints = setupPaths.filter((p) => p.slack < 0).length;
+  if (holdFailingEndpoints === null) {
+    const holdFails = holdPaths.filter((p) => p.slack < 0).length;
+    holdFailingEndpoints = holdFails > 0 ? holdFails : (whs !== null && whs < 0 ? null : 0);
+  }
 
   const primaryPeriod = setupPaths[0]?.relationship ?? clocks[0]?.periodNs ?? null;
   const fmaxMhz =
@@ -619,6 +625,8 @@ function parseVivado(text, opts = {}) {
       fmaxMhz,
       restrictedFmaxMhz: fmaxMhz,
       failingEndpoints,
+      setupFailingEndpoints: failingEndpoints,
+      holdFailingEndpoints,
       status,
     },
     paths,
@@ -758,6 +766,7 @@ function parseOpenSTA(text, opts = {}) {
   const tns = round3(setupPaths.filter((p) => p.slack < 0).reduce((a, p) => a + p.slack, 0));
   const ths = round3(holdPaths.filter((p) => p.slack < 0).reduce((a, p) => a + p.slack, 0));
   const failingEndpoints = new Set(setupPaths.filter((p) => p.slack < 0).map((p) => p.to)).size;
+  const holdFailingEndpoints = new Set(holdPaths.filter((p) => p.slack < 0).map((p) => p.to)).size;
 
   const primaryPeriod = setupPaths[0]?.relationship ?? clocks[0]?.periodNs ?? null;
   const fmaxMhz =
@@ -797,6 +806,8 @@ function parseOpenSTA(text, opts = {}) {
       fmaxMhz,
       restrictedFmaxMhz: fmaxMhz,
       failingEndpoints,
+      setupFailingEndpoints: failingEndpoints,
+      holdFailingEndpoints,
       status,
     },
     paths,

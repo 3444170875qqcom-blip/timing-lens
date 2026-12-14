@@ -1,0 +1,19 @@
+# TimingLens (llms.txt)
+
+> Zero-upload, zero-dependency local FPGA & ASIC Static Timing Analysis (Quartus, Vivado, OpenSTA, nextpnr), IEEE 1364 VCD waveform viewer, SDC/XDC linter, VS Code extension, Chrome/Edge/Firefox side panel, GitHub Action, CLI, and 6-tool stdio MCP server.
+
+## Links
+- Live offline browser workbench (connect-src 'none'): https://3444170875qqcom-blip.github.io/timing-lens/
+- Privacy Policy: https://3444170875qqcom-blip.github.io/timing-lens/privacy.html
+- GitHub Repository (MIT): https://github.com/3444170875qqcom-blip/timing-lens
+- VS Code Marketplace: https://marketplace.visualstudio.com/items?itemName=zhiqiangli.timinglens
+- GitHub Marketplace Action: https://github.com/marketplace/actions/timinglens-sta-ci-gate
+- Agent Skill Instructions: https://raw.githubusercontent.com/3444170875qqcom-blip/timing-lens/main/SKILL.md
+
+## MCP Server (`bin/timinglens-mcp.mjs`, stdio JSON-RPC 2.0)
+- `analyze_timing_report(path | content, include_markdown?)`
+- `diff_timing_reports(base_path | base_content, head_path | head_content)`
+- `inspect_vcd(path | content, time?, radix?, include_svg?)`
+- `query_vcd_events(path | content, signal?, detect_xz?, start_time?, end_time?, limit?)`
+- `lint_sdc(path | content)`
+- `timinglens_export_sarif(report_path | report_content, sdc_path | sdc_content)`
