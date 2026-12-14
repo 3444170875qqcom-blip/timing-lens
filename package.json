@@ -15,6 +15,17 @@
     "timinglens": "./bin/timinglens.mjs",
     "timinglens-mcp": "./bin/timinglens-mcp.mjs"
   },
+  "files": [
+    "bin/",
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
+  "homepage": "https://3444170875qqcom-blip.github.io/timing-lens/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/3444170875qqcom-blip/timing-lens.git"
+  },
   "scripts": {
     "test": "node tests/test_timinglens.mjs",
     "build:seo": "node scripts/build_seo_pages.mjs",
