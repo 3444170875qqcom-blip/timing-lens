@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.2
+- Hardens side panel input parsing and adds `vcd-events` CLI / `query_vcd_events` MCP support.
+- Updates `SKILL.md`, `llms.txt`, and store listing disclosures.
+
 ## 0.5.1
 - Adds nextpnr timing report support and aligns the package with the TimingLens 0.5.1 release.
 

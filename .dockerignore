@@ -1,0 +1,13 @@
+.git
+.github
+node_modules
+dist
+demo
+extension
+landing
+launch
+samples
+scripts
+tests
+vscode-extension
+*.log
